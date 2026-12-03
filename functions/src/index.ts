@@ -222,9 +222,8 @@ export const sendEmailAfterThaaliSubmission = functions.https.onCall(
 
 /*
 Public endpoint for the RSVP short link.
-sandiegojamaat.net/rsvp and rsvp.sandiegojamaat.net both redirect here
-(see docs/rsvp-link.md), and this function sends the visitor to the URL
-that an admin set in the admin panel.
+sandiegojamaat.net/rsvp redirects here (see docs/rsvp-link.md), and this
+function sends the visitor to the URL that an admin set in the admin panel.
 */
 export const rsvpRedirect = functions
   .runWith({ maxInstances: 10 })

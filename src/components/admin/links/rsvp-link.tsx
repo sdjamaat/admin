@@ -11,7 +11,7 @@ interface RsvpLinkData {
   updatedBy: string | null
 }
 
-const SHORT_LINKS = ["sandiegojamaat.net/rsvp", "rsvp.sandiegojamaat.net"]
+const SHORT_LINK = "sandiegojamaat.net/rsvp"
 
 const getRsvpLink = httpsCallable<void, RsvpLinkData>(functions, "getRsvpLink")
 const setRsvpLink = httpsCallable<{ url: string | null }, RsvpLinkData>(
@@ -62,15 +62,10 @@ const RsvpLink = () => {
       <Spin spinning={isLoading || isSaving}>
         <p>
           Choose where{" "}
-          {SHORT_LINKS.map((link, index) => (
-            <span key={link}>
-              {index > 0 && " and "}
-              <a href={`https://${link}`} target="_blank" rel="noreferrer">
-                {link}
-              </a>
-            </span>
-          ))}{" "}
-          send people. A change takes effect immediately.
+          <a href={`https://${SHORT_LINK}`} target="_blank" rel="noreferrer">
+            {SHORT_LINK}
+          </a>{" "}
+          sends people. A change takes effect immediately.
         </p>
 
         {current && (

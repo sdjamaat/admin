@@ -46,7 +46,7 @@ export function validateRsvpUrl(input: unknown): string {
       "The URL must not contain a username or password.",
     )
   }
-  if (isRsvpHost(parsed.hostname, parsed.pathname)) {
+  if (isRsvpLink(parsed.hostname, parsed.pathname)) {
     throw new HttpsError(
       "invalid-argument",
       "The URL cannot point back to the RSVP link itself.",
@@ -56,9 +56,8 @@ export function validateRsvpUrl(input: unknown): string {
 }
 
 // Stops an admin from creating a redirect loop.
-function isRsvpHost(hostname: string, pathname: string): boolean {
+function isRsvpLink(hostname: string, pathname: string): boolean {
   const host = hostname.toLowerCase()
-  if (host === "rsvp.sandiegojamaat.net") return true
   const isMainSite =
     host === "sandiegojamaat.net" || host === "www.sandiegojamaat.net"
   return isMainSite && /^\/rsvp\/?$/i.test(pathname)

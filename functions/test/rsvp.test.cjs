@@ -41,9 +41,8 @@ test("rejects unsafe or malformed URLs", () => {
 
 test("rejects URLs that would loop back to the RSVP link", () => {
   for (const loop of [
-    "https://rsvp.sandiegojamaat.net",
-    "https://RSVP.sandiegojamaat.net/anything",
     "https://sandiegojamaat.net/rsvp",
+    "https://SanDiegoJamaat.net/RSVP",
     "https://www.sandiegojamaat.net/rsvp/",
   ]) {
     assert.throws(
