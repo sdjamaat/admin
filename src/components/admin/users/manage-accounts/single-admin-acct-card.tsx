@@ -89,7 +89,11 @@ const EditAdminModal = ({ open, admin, setVisible }: any) => {
           onFinishFailed(form)
           setConfirmLoading(false)
         }}
-        initialValues={admin}
+        initialValues={{
+          ...admin,
+          // Accounts created before this permission existed have no value yet.
+          permissions: { manage_links: false, ...admin.permissions },
+        }}
       >
         <Form.Item
           name="name"
@@ -122,6 +126,16 @@ const EditAdminModal = ({ open, admin, setVisible }: any) => {
         <Form.Item
           name={["permissions", "fmb"]}
           label="Faiz-ul-Mawaid"
+          rules={[{ required: true }]}
+        >
+          <Select style={{ width: "100%" }}>
+            <Option value={true}>True</Option>
+            <Option value={false}>False</Option>
+          </Select>
+        </Form.Item>
+        <Form.Item
+          name={["permissions", "manage_links"]}
+          label="Manage Links (RSVP)"
           rules={[{ required: true }]}
         >
           <Select style={{ width: "100%" }}>
@@ -170,6 +184,10 @@ const SingleAdminAccountCard = ({ admin }: any) => {
               </li>
               <li>
                 Faiz-ul-Mawaid: {admin.permissions.fmb ? "True" : "False"}
+              </li>
+              <li>
+                Manage Links (RSVP):{" "}
+                {admin.permissions.manage_links ? "True" : "False"}
               </li>
             </ul>
           </Panel>

@@ -10,6 +10,7 @@ Administration portal for the San Diego Dawoodi Bohra Jamaat website and its mem
 - Manage family enrollments and make thaali selections on a family's behalf
 - View, export, and delete menu submissions
 - Generate printable thaali labels from submission data by uploading an Excel file or pasting copied Google Sheets rows
+- Choose where the RSVP short links (`sandiegojamaat.net/rsvp`, `rsvp.sandiegojamaat.net`) redirect — see [RSVP link](docs/rsvp-link.md)
 - Deploy the Firebase Functions used by both the admin panel and member website
 
 ## Tech stack

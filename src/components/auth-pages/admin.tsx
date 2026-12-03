@@ -14,6 +14,7 @@ import CreateLabels from "../admin/fmb/create-labels/create-labels"
 import MakeSelections from "../admin/fmb/make-selections/make-selections"
 import ExportUsers from "../admin/users/export-users/export-users"
 import ExportFamilies from "../admin/users/export-families/export-families"
+import RsvpLink from "../admin/links/rsvp-link"
 import CustomMessage from "../custom-message"
 import { AuthContext } from "../../provider/auth-context"
 import { DateContext } from "../../provider/date-context"
@@ -31,6 +32,9 @@ const AdminMenu = ({
   const { currUser } = useContext(AuthContext)
 
   const [currMenuKey, setCurrMenuKey] = useState(["fmb"])
+  const canManageLinks =
+    currUser.permissions.manage_links ||
+    currUser.permissions.manage_admin_accounts
 
   const handleMenuOpenClose = (value: any) => {
     setCurrMenuKey(value)
@@ -68,6 +72,12 @@ const AdminMenu = ({
               Make Selections for Families
             </Menu.Item>
             <Menu.Item key="fmb-create-labels">Create Labels</Menu.Item>
+          </SubMenu>
+        )}
+
+        {canManageLinks && (
+          <SubMenu key="links" title="Links">
+            <Menu.Item key="links-rsvp">RSVP Link</Menu.Item>
           </SubMenu>
         )}
       </Menu>
@@ -122,6 +132,12 @@ const AdminMenu = ({
                       <Option value="fmb-create-labels">Create Labels</Option>
                     </OptGroup>
                   )}
+
+                  {canManageLinks && (
+                    <OptGroup label="Links">
+                      <Option value="links-rsvp">RSVP Link</Option>
+                    </OptGroup>
+                  )}
                 </Select>
               </Form.Item>
             </Form>
@@ -147,10 +163,8 @@ const Admin = () => {
   const [menus, setMenus] = useState<any[]>([])
   const { getHijriDate } = useContext(DateContext)
 
-  const [
-    shouldFetchMenusFromFirebase,
-    setShouldFetchMenusFromFirebase,
-  ] = useState(true)
+  const [shouldFetchMenusFromFirebase, setShouldFetchMenusFromFirebase] =
+    useState(true)
 
   const handleChangePageDesktop = (event: any) => {
     setPage(event.key)
@@ -168,7 +182,7 @@ const Admin = () => {
         const queryForFmbHijriDocRef = doc(db, "fmb", hijriYear.toString())
 
         const moharramPast = await getDoc(
-          doc(db, "fmb", (hijriYear - 1).toString(), "menus", "moharram")
+          doc(db, "fmb", (hijriYear - 1).toString(), "menus", "moharram"),
         )
 
         if (moharramPast.exists()) {
@@ -184,7 +198,7 @@ const Admin = () => {
 
         if (yearCollection.exists()) {
           const menusFromFirebase = await getDocs(
-            collection(db, "fmb", hijriYear.toString(), "menus")
+            collection(db, "fmb", hijriYear.toString(), "menus"),
           )
 
           menusFromFirebase.forEach((docSnap: any) => {
@@ -244,6 +258,8 @@ const Admin = () => {
         return <ExportUsers />
       case "users-export-families":
         return <ExportFamilies />
+      case "links-rsvp":
+        return <RsvpLink />
 
       default:
         return (
