@@ -74,6 +74,7 @@ const AddAdminUser = ({ setPage }: any) => {
         manage_user_accounts: true,
         manage_admin_accounts: false,
         fmb: false,
+        manage_links: false,
       },
     }
     try {
