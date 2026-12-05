@@ -76,6 +76,36 @@ export function canManageLinks(adminData: unknown): boolean {
   )
 }
 
+const NO_RSVP_MESSAGE =
+  "There is no RSVP open right now. Please check back later."
+
+// Shown when no destination is set. Static HTML only: nothing user-supplied goes in it.
+export const NO_RSVP_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>RSVP - Anjuman-e-Mohammedi San Diego</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f7f7f9; color: #222; }
+  main { max-width: 420px; margin: 24px; padding: 32px 28px; background: #fff; border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); text-align: center; }
+  h1 { font-size: 1.4rem; margin: 0 0 12px; }
+  p { line-height: 1.5; margin: 0 0 20px; }
+  a { color: #4169e1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>No RSVP open</h1>
+  <p>${NO_RSVP_MESSAGE}</p>
+  <a href="https://sandiegojamaat.net">Go to sandiegojamaat.net</a>
+</main>
+</body>
+</html>`
+
 export interface RedirectResponse {
   status: number
   location?: string
@@ -91,7 +121,7 @@ export function resolveRsvpRedirect(storedUrl: unknown): RedirectResponse {
   if (storedUrl === undefined || storedUrl === null || storedUrl === "") {
     return {
       status: 404,
-      body: "There is no RSVP open right now. Please check back later.",
+      body: NO_RSVP_PAGE,
     }
   }
   try {
@@ -99,7 +129,7 @@ export function resolveRsvpRedirect(storedUrl: unknown): RedirectResponse {
   } catch {
     return {
       status: 404,
-      body: "There is no RSVP open right now. Please check back later.",
+      body: NO_RSVP_PAGE,
     }
   }
 }

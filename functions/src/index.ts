@@ -247,7 +247,7 @@ export const rsvpRedirect = functions
     if (result.location) {
       res.redirect(result.status, result.location)
     } else {
-      res.status(result.status).send(result.body)
+      res.status(result.status).type("html").send(result.body)
     }
   })
 

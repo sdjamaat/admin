@@ -92,7 +92,10 @@ test("redirects to a stored URL and returns 404 when none is set", () => {
     location: "https://forms.gle/abc123",
   })
   for (const empty of [undefined, null, ""]) {
-    assert.equal(resolveRsvpRedirect(empty).status, 404)
+    const result = resolveRsvpRedirect(empty)
+    assert.equal(result.status, 404)
+    assert.match(result.body, /There is no RSVP open right now/)
+    assert.match(result.body, /name="viewport"/)
   }
   // A bad value written by hand in the console must not be followed.
   const unsafe = resolveRsvpRedirect("javascript:alert(1)")
