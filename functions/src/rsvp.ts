@@ -106,10 +106,61 @@ export const NO_RSVP_PAGE = `<!doctype html>
 </body>
 </html>`
 
+// Incoming query parameters that rsvpRedirect passes on to the stored URL.
+// p = page, e = event id, q = family name. Names match exactly, case included.
+// Every other parameter is dropped.
+export const FORWARDED_PARAMS: readonly string[] = ["p", "e", "q"]
+
+// Longest Location header rsvpRedirect will send.
+export const MAX_LOCATION_LENGTH = 2048
+
+export const TOO_LONG_MESSAGE = "This RSVP link is too long."
+
 export interface RedirectResponse {
   status: number
   location?: string
   body?: string
+}
+
+// Decodes one "name=value" piece of a query string the way browsers do
+// ("+" is a space, a bad "%" sequence is kept as typed).
+function decodePair(piece: string): [string, string] {
+  const pair = new URLSearchParams(piece).entries().next().value
+  return pair ? [pair[0], pair[1]] : ["", ""]
+}
+
+function splitQuery(query: string): string[] {
+  return query.replace(/^\?/, "").split("&").filter(piece => piece !== "")
+}
+
+/*
+Builds the redirect target: the stored URL plus the allowed incoming parameters.
+- An incoming allowed parameter replaces every stored parameter of the same name.
+- Other stored parameters stay exactly as stored.
+- The fragment of the stored URL is dropped.
+- Each value is decoded once and encoded once, so it arrives unchanged.
+Scheme, host and path always come from the stored URL.
+*/
+export function buildRsvpLocation(storedUrl: string, rawQuery: string): string {
+  const base = new URL(storedUrl)
+
+  const incoming: Array<[string, string]> = []
+  for (const piece of splitQuery(rawQuery)) {
+    const [name, value] = decodePair(piece)
+    if (FORWARDED_PARAMS.includes(name)) incoming.push([name, value])
+  }
+  const replaced = new Set(incoming.map(([name]) => name))
+
+  const kept = splitQuery(base.search).filter(
+    piece => !replaced.has(decodePair(piece)[0]),
+  )
+  const added = incoming.map(
+    ([name, value]) =>
+      `${encodeURIComponent(name)}=${encodeURIComponent(value)}`,
+  )
+  const query = [...kept, ...added].join("&")
+
+  return `${base.protocol}//${base.host}${base.pathname}${query ? `?${query}` : ""}`
 }
 
 /*
@@ -117,19 +168,60 @@ Decides what the public RSVP endpoint returns.
 A stored URL is validated again so a bad manual edit in the console cannot
 send visitors to an unsafe scheme.
 */
-export function resolveRsvpRedirect(storedUrl: unknown): RedirectResponse {
+export function resolveRsvpRedirect(
+  storedUrl: unknown,
+  rawQuery = "",
+): RedirectResponse {
   if (storedUrl === undefined || storedUrl === null || storedUrl === "") {
-    return {
-      status: 404,
-      body: NO_RSVP_PAGE,
-    }
+    return { status: 404, body: NO_RSVP_PAGE }
   }
+  let base: string
   try {
-    return { status: 302, location: validateRsvpUrl(storedUrl) }
+    base = validateRsvpUrl(storedUrl)
   } catch {
-    return {
-      status: 404,
-      body: NO_RSVP_PAGE,
-    }
+    return { status: 404, body: NO_RSVP_PAGE }
   }
+  const location = buildRsvpLocation(base, rawQuery)
+  if (location.length > MAX_LOCATION_LENGTH) {
+    return { status: 400, body: TOO_LONG_MESSAGE }
+  }
+  return { status: 302, location }
+}
+
+export const ALLOWED_METHODS = "GET, HEAD"
+
+export interface RsvpHttpResponse {
+  status: number
+  headers: Record<string, string>
+  body?: string
+}
+
+/*
+The whole rsvpRedirect answer, apart from reading Firestore.
+readStoredUrl is only called for GET and HEAD.
+Every answer carries Cache-Control: no-store, so a new link takes effect at once.
+*/
+export async function handleRsvpRequest(
+  method: string,
+  url: string,
+  readStoredUrl: () => Promise<unknown>,
+): Promise<RsvpHttpResponse> {
+  const headers: Record<string, string> = { "Cache-Control": "no-store" }
+  if (method !== "GET" && method !== "HEAD") {
+    headers.Allow = ALLOWED_METHODS
+    headers["Content-Type"] = "text/plain; charset=utf-8"
+    return { status: 405, headers, body: "Method not allowed." }
+  }
+  const queryStart = url.indexOf("?")
+  const rawQuery = queryStart === -1 ? "" : url.slice(queryStart + 1)
+  const result = resolveRsvpRedirect(await readStoredUrl(), rawQuery)
+  if (result.location) {
+    headers.Location = result.location
+    return { status: result.status, headers }
+  }
+  headers["Content-Type"] =
+    result.status === 404
+      ? "text/html; charset=utf-8"
+      : "text/plain; charset=utf-8"
+  return { status: result.status, headers, body: result.body }
 }

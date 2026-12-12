@@ -11,7 +11,7 @@ import {
   RSVP_DOC,
   RsvpLink,
   canManageLinks,
-  resolveRsvpRedirect,
+  handleRsvpRequest,
   validateRsvpUrl,
 } from "./rsvp"
 import { DocumentData, FieldValue, Timestamp } from "firebase-admin/firestore"
@@ -228,26 +228,32 @@ function sends the visitor to the URL that an admin set in the admin panel.
 export const rsvpRedirect = functions
   .runWith({ maxInstances: 10 })
   .https.onRequest(async (req, res) => {
-    // Never cache, so a new link takes effect at once.
-    res.set("Cache-Control", "no-store")
-    let storedUrl: unknown = null
     try {
-      const snap = await admin
-        .firestore()
-        .collection(RSVP_DOC.collection)
-        .doc(RSVP_DOC.id)
-        .get()
-      storedUrl = snap.data()?.url
+      const result = await handleRsvpRequest(
+        req.method,
+        req.originalUrl || req.url,
+        async () => {
+          const snap = await admin
+            .firestore()
+            .collection(RSVP_DOC.collection)
+            .doc(RSVP_DOC.id)
+            .get()
+          return snap.data()?.url
+        },
+      )
+      // Set headers directly: res.redirect would encode the Location again.
+      res.status(result.status).set(result.headers)
+      if (result.body === undefined || req.method === "HEAD") {
+        res.end()
+      } else {
+        res.send(result.body)
+      }
     } catch {
       functions.logger.error("Could not read the RSVP link")
-      res.status(503).send("Something went wrong. Please try again later.")
-      return
-    }
-    const result = resolveRsvpRedirect(storedUrl)
-    if (result.location) {
-      res.redirect(result.status, result.location)
-    } else {
-      res.status(result.status).type("html").send(result.body)
+      res
+        .status(503)
+        .set("Cache-Control", "no-store")
+        .send("Something went wrong. Please try again later.")
     }
   })
 

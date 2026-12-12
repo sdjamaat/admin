@@ -12,6 +12,12 @@ interface RsvpLinkData {
 }
 
 const SHORT_LINK = "sandiegojamaat.net/rsvp"
+const SHORT_LINK_SHAPE = `${SHORT_LINK}?p=rsvp&e=<event id>`
+const EXAMPLE_SHORT = `${SHORT_LINK}?p=rsvp&e=2026-12-14-some-miqaat`
+const EXAMPLE_TARGET =
+  "https://script.google.com/macros/s/<deployment-id>/exec?p=rsvp&e=2026-12-14-some-miqaat"
+// Long links must wrap on phones.
+const codeStyle = { wordBreak: "break-all" as const }
 
 const getRsvpLink = httpsCallable<void, RsvpLinkData>(functions, "getRsvpLink")
 const setRsvpLink = httpsCallable<{ url: string | null }, RsvpLinkData>(
@@ -67,6 +73,12 @@ const RsvpLink = () => {
           </a>{" "}
           sends people. A change takes effect immediately.
         </p>
+        <p>
+          Short link for a miqaat: <code style={codeStyle}>{SHORT_LINK_SHAPE}</code>
+          <br />
+          The parameters <code>p</code>, <code>e</code> and <code>q</code> are
+          passed on to the Base URL. Other parameters are dropped.
+        </p>
 
         {current && (
           <Alert
@@ -101,7 +113,16 @@ const RsvpLink = () => {
         >
           <Form.Item
             name="url"
-            label="Destination URL"
+            label="Base URL"
+            extra={
+              <>
+                Set this once, to the RSVP app&apos;s <code>/exec</code>{" "}
+                address. Each short link carries its own miqaat, so you do not
+                change this for every miqaat. For example,{" "}
+                <code style={codeStyle}>{EXAMPLE_SHORT}</code> goes to{" "}
+                <code style={codeStyle}>{EXAMPLE_TARGET}</code>.
+              </>
+            }
             rules={[
               { required: true, message: "Please enter a URL" },
               {
@@ -110,7 +131,7 @@ const RsvpLink = () => {
               },
             ]}
           >
-            <Input placeholder="https://forms.gle/..." />
+            <Input placeholder="https://script.google.com/macros/s/.../exec" />
           </Form.Item>
           <Space>
             <Button type="primary" htmlType="submit" disabled={isLoading}>
