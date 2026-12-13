@@ -4,9 +4,9 @@ The website PR and this backend PR must be released together. Do not merge until
 steps 1–3 are complete. The backend deployment replaces the old contact trigger
 with a no-op; the old website cannot deliver messages after that deployment.
 
-The deployment workflow deploys only `submitContactForm` and
-`newContactFormSubmission`. Other functions and admin-permission changes are
-outside this release. These two functions use Node.js 22.
+This rollout is complete. At the time, the deployment workflow deployed only
+`submitContactForm` and `newContactFormSubmission`; it now deploys every
+function on Node.js 22, and email moved from SendGrid to Resend in December 2026.
 
 Configuration verified September 11, 2026: the managed Cloudflare widget exists,
 its secret is enabled in `sdj-production` Secret Manager, and the public site key

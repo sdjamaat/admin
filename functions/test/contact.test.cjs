@@ -356,28 +356,13 @@ test("emails reference the pinned, hosted logo", () => {
   assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/gh\/sdjamaat\/admin@[0-9a-f]{40}\/functions\/assets\/email-logo\.png"/)
 })
 
-test("falls back to SendGrid when Resend fails, and only if configured", async () => {
-  const sgMail = require("@sendgrid/mail")
-  const sent = []
-  const original = { send: sgMail.send, setApiKey: sgMail.setApiKey }
+test("sendEmail rejects when Resend cannot send", async () => {
   const env = { ...process.env }
-  sgMail.setApiKey = () => {}
-  sgMail.send = async message => sent.push(message)
-  const message = { to: "a@example.com", subject: "s", html: "<p>h</p>" }
   try {
     // No RESEND_API_KEY makes the Resend client throw before any network call.
     delete process.env.RESEND_API_KEY
-    process.env.SENDGRID_API_KEY = "SG.test"
-    await email.sendEmail(message)
-    assert.equal(sent.length, 1)
-    assert.equal(sent[0].to, "a@example.com")
-    assert.equal(sent[0].from, email.FROM)
-
-    delete process.env.SENDGRID_API_KEY
-    await assert.rejects(email.sendEmail(message))
-    assert.equal(sent.length, 1)
+    await assert.rejects(email.sendEmail({ to: "a@example.com", subject: "s", html: "<p>h</p>" }))
   } finally {
-    Object.assign(sgMail, original)
     process.env = env
   }
 })
