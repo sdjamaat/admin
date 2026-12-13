@@ -67,8 +67,16 @@ const ManageAccounts = () => {
               key: "1",
               children: (
                 <>
-                  {users.map((user: any, index: number) => {
-                    return <SingleAccountCard user={user} key={index} />
+                  {users.map((user: any) => {
+                    return (
+                      <SingleAccountCard
+                        user={user}
+                        key={user.uid}
+                        adminRecord={admins.find((a: any) => a.uid === user.uid)}
+                        canManageAdmins={!!currUser.permissions.manage_admin_accounts}
+                        isCurrentUser={user.uid === currUser.uid}
+                      />
+                    )
                   })}
                 </>
               ),
@@ -80,8 +88,8 @@ const ManageAccounts = () => {
                     key: "2",
                     children: (
                       <>
-                        {admins.map((admin: any, index: number) => {
-                          return <SingleAdminAccountCard key={index} admin={admin} />
+                        {admins.map((admin: any) => {
+                          return <SingleAdminAccountCard key={admin.uid} admin={admin} />
                         })}
                       </>
                     ),
