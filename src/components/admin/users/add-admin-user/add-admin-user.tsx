@@ -4,9 +4,8 @@ import styled from "styled-components"
 import { Card, message, Spin } from "antd"
 import AdminAccountDetails from "./admin-account-details"
 import ReviewAdminAccountDetails from "./review-admin-details"
-import { db, auth } from "../../../../lib/firebase"
-import { doc, setDoc } from "firebase/firestore"
-import { createUserWithEmailAndPassword } from "firebase/auth"
+import { functions } from "../../../../lib/firebase"
+import { httpsCallable } from "firebase/functions"
 import CustomMessage from "../../../custom-message"
 
 const layout = {
@@ -57,38 +56,17 @@ const AddAdminUser = ({ setPage }: any) => {
     }
   }
 
-  const writeUserData = async (uid: any, metadata: any) => {
-    await setDoc(doc(db, "admins", uid), {
-      ...metadata,
-    })
-  }
-
+  // Created on the server so the signed-in admin stays signed in
+  // (creating the login here would switch the session to the new account).
   const submitForm = async () => {
     setIsSubmitting(true)
-
-    const metadata = {
-      email: accountDetails.email,
-      name: accountDetails.name,
-      admin: true,
-      permissions: {
-        manage_user_accounts: true,
-        manage_admin_accounts: false,
-        fmb: false,
-      },
-    }
     try {
-      const newUser = await createUserWithEmailAndPassword(
-        auth,
-        accountDetails.email!,
-        accountDetails.password!
-      )
-
-      if (newUser) {
-        await writeUserData(newUser.user.uid, {
-          ...metadata,
-          uid: newUser.user.uid,
-        })
-      }
+      const createAdmin = httpsCallable(functions, "createAdminAccount")
+      await createAdmin({
+        email: accountDetails.email,
+        name: accountDetails.name,
+        password: accountDetails.password,
+      })
       setTimeout(() => {
         setPage("users-manage-accounts")
       }, 3000)

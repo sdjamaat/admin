@@ -69,6 +69,7 @@ const AdminAccountDetails = ({ layout, setStep, values, setValues }: any) => {
           name="password"
           rules={[
             { required: true, message: "Please input your password" },
+            { min: 8, message: "Password must be at least 8 characters" },
             () => ({
               validator(rule: any, value: any) {
                 const passw = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{6,200}$/

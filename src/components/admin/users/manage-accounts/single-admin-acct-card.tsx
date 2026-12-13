@@ -17,31 +17,25 @@ import { onFinishFailed } from "../../../../functions/forms"
 import { db, functions } from "../../../../lib/firebase"
 import { doc, updateDoc } from "firebase/firestore"
 import { httpsCallable } from "firebase/functions"
+import CustomMessage from "../../../custom-message"
 
 const { Panel } = Collapse
 const { Option } = Select
 const { confirm } = Modal
 
-const showAdminDeleteModal = (currUserUID: any, adminAccount: any) => {
+const showAdminDeleteModal = (adminAccount: any) => {
   confirm({
     title: `Are you sure you want to delete this admin account: ${adminAccount.name}?`,
+    okText: "Delete",
+    okType: "danger",
     onOk: async () => {
       try {
         const deleteAdmin = httpsCallable(functions, "deleteAdminAccount")
-        await deleteAdmin({
-          user: {
-            uid: adminAccount.uid,
-          },
-          caller: {
-            uid: currUserUID,
-          },
-        })
-      } catch (error) {
-        console.log(error)
+        await deleteAdmin({ user: { uid: adminAccount.uid } })
+        CustomMessage("success", `Deleted ${adminAccount.name}`)
+      } catch (error: any) {
+        CustomMessage("error", error.message, 6)
       }
-    },
-    onCancel() {
-      console.log("cancel")
     },
   })
 }
@@ -56,11 +50,16 @@ const EditAdminModal = ({ open, admin, setVisible }: any) => {
   }
 
   const onFinish = async (values: any) => {
-    console.log(values)
-    await updateDoc(doc(db, "admins", admin.uid), {
-      name: values.name,
-      permissions: values.permissions,
-    })
+    try {
+      await updateDoc(doc(db, "admins", admin.uid), {
+        name: values.name,
+        permissions: values.permissions,
+      })
+    } catch (error: any) {
+      CustomMessage("error", error.message, 6)
+      setConfirmLoading(false)
+      return
+    }
     setConfirmLoading(false)
     form.resetFields()
     setVisible(false)
@@ -179,7 +178,7 @@ const SingleAdminAccountCard = ({ admin }: any) => {
             <Col xs={6} className="btn-col">
               <Button
                 variant="outline-danger"
-                onClick={() => showAdminDeleteModal(currUser.uid, admin)}
+                onClick={() => showAdminDeleteModal(admin)}
               >
                 Delete
               </Button>

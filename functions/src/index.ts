@@ -7,6 +7,7 @@ const admin = { initializeApp, auth: getAuth, firestore: getFirestore }
 import { ThaaliSubmissionEmailData } from "./types"
 import { myCustomError } from "./logger"
 import { handleContact, reserveContact, verifyTurnstile } from "./contact"
+import * as accounts from "./accounts"
 
 admin.initializeApp()
 
@@ -131,26 +132,23 @@ export const newUserRegistration = functions.firestore
   })
 
 /*
-Removes an admin user account and deletes data from db
+Account management callables for the admin panel (see accounts.ts).
+Each one checks the signed-in caller's permissions on the server.
 */
-export const deleteAdminAccount = functions.https.onCall(
-  async (data: any) => {
-    const callerUID = data.caller.uid
-    const adminData = await admin
-      .firestore()
-      .collection("admins")
-      .doc(callerUID)
-      .get()
-    const canManageAdmins = adminData.data()?.permissions.manage_admin_accounts
-    if (canManageAdmins === true) {
-      await admin.auth().deleteUser(data.user.uid)
-      await admin.firestore().collection("admins").doc(data.user.uid).delete()
-    } else {
-      throw Error(
-        "Insufficient permissions. User is not authorized to perform this action"
-      )
-    }
-  }
+export const createAdminAccount = functions.https.onCall((data, context) =>
+  accounts.createAdminAccount(admin.firestore(), admin.auth(), context.auth?.uid, data)
+)
+
+export const deleteAdminAccount = functions.https.onCall((data, context) =>
+  accounts.deleteAdminAccount(admin.firestore(), admin.auth(), context.auth?.uid, data?.user)
+)
+
+export const updateUserAccount = functions.https.onCall((data, context) =>
+  accounts.updateUserAccount(admin.firestore(), admin.auth(), context.auth?.uid, data)
+)
+
+export const deleteUserAccount = functions.https.onCall((data, context) =>
+  accounts.deleteUserAccount(admin.firestore(), admin.auth(), context.auth?.uid, data)
 )
 
 /*
