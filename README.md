@@ -18,7 +18,7 @@ Administration portal for the San Diego Dawoodi Bohra Jamaat website and its mem
 - Vite 6
 - Ant Design, React Bootstrap, and styled-components
 - Firebase Authentication, Firestore, and callable Functions
-- Firebase Functions with SendGrid
+- Firebase Functions with Resend (email)
 - Netlify
 
 ## Frontend development
@@ -87,13 +87,13 @@ cd functions
 npm ci
 ```
 
-Create `functions/.env` with a development SendGrid key:
+Create `functions/.env` with a development Resend API key (a key limited to "Sending access" is enough):
 
 ```dotenv
-SENDGRID_API_KEY=
+RESEND_API_KEY=
 ```
 
-Never commit the SendGrid key or copy the production key into a local environment.
+Never commit the Resend key or copy the production key into a local environment.
 
 ### Function scripts
 

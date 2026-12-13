@@ -1,15 +1,13 @@
 const { test } = require("node:test")
 const assert = require("node:assert/strict")
-const sgMail = require("@sendgrid/mail")
+const email = require("../lib/email.js")
 
 test("direct Firestore writes cannot send contact emails", async () => {
   const deliveries = []
-  const originalSetApiKey = sgMail.setApiKey
-  sgMail.setApiKey = () => {} // No provider configuration is needed for offline tests.
-  const originalSend = sgMail.send
-  const originalSendMultiple = sgMail.sendMultiple
-  sgMail.send = async message => deliveries.push(message)
-  sgMail.sendMultiple = async message => deliveries.push(message)
+  const originalSend = email.sendEmail
+  const originalBatch = email.sendEmailBatch
+  email.sendEmail = async message => deliveries.push(message)
+  email.sendEmailBatch = async messages => deliveries.push(...messages)
   try {
     const { newContactFormSubmission } = require("../lib/index.js")
     await newContactFormSubmission.run(
@@ -26,9 +24,8 @@ test("direct Firestore writes cannot send contact emails", async () => {
     )
     assert.equal(deliveries.length, 0)
   } finally {
-    sgMail.setApiKey = originalSetApiKey
-    sgMail.send = originalSend
-    sgMail.sendMultiple = originalSendMultiple
+    email.sendEmail = originalSend
+    email.sendEmailBatch = originalBatch
   }
 })
 
@@ -343,4 +340,16 @@ test("IP and global quotas bound submissions even when senders rotate email addr
       limit,
     )
   }
+})
+
+test("email templates escape user-supplied HTML", () => {
+  const html = email.contactAdminHtml({
+    name: "<script>x</script>",
+    email: "a@example.com",
+    phone: "1",
+    message: "\"&'",
+  })
+  assert.ok(!html.includes("<script>"))
+  assert.ok(html.includes("&lt;script&gt;"))
+  assert.ok(html.includes("&quot;&amp;&#39;"))
 })

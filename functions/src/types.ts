@@ -2,7 +2,7 @@ export interface ThaaliSubmissionEmailData {
   itemSelections: SingleItemSelection[],
   hijriMonthName: string,
   hijriYear: string,
-  userEmails: string
+  userEmails: string[]
   familyDisplayName: string
 }
 

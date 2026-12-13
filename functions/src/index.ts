@@ -1,5 +1,4 @@
 import * as functions from "firebase-functions/v1"
-import sgMail from "@sendgrid/mail"
 import { initializeApp } from "firebase-admin/app"
 import { getAuth } from "firebase-admin/auth"
 import { getFirestore } from "firebase-admin/firestore"
@@ -7,29 +6,17 @@ const admin = { initializeApp, auth: getAuth, firestore: getFirestore }
 import { ThaaliSubmissionEmailData } from "./types"
 import { myCustomError } from "./logger"
 import { handleContact, reserveContact, verifyTurnstile } from "./contact"
+import * as email from "./email"
 
 admin.initializeApp()
 
-// sendgrid key
-const API_KEY = process.env.SENDGRID_API_KEY
-sgMail.setApiKey(API_KEY!)
-
-// template for contact us submission email that is sent to jamaat admins
-const TEMPLATE_ID_CONTACT_US_JAMAAT = "d-4809086ff8aa47028fb49d949a05198e"
-
-// template for contact us submission email that is sent to the user who submitted it
-const TEMPLATE_ID_CONTACT_US_RECEIPT = "d-968abfbf1d8a4bd7ba4cd520a84dd680"
-
-// template for new user registration email that is sent to jamaat admins
-const TEMPLATE_ID_NEW_USER_REGISTRATION_JAMAAT =
-  "d-67342aa81e234d42841ebd0dfac1c003"
-
-// template for new user registration email that is sent to the user
-const TEMPLATE_ID_NEW_USER_REGISTRATION_RECIEPT =
-  "d-8ab3d1a0fd3647e381a5f5501251c979"
-
-// template for when a user submits their thaali preferences
-const TEMPLATE_ID_THAALI_SUBMISSIONS = "d-e332ce29c6634d60b29322827eeb0d0b"
+const JAMAAT_INBOX = "umoor-dakhiliya@sandiegojamaat.net"
+const JAMAAT_ADMINS = [
+  "ibrahim.0814@gmail.com",
+  "qsdoctor@gmail.com",
+  "saifees@gmail.com",
+  "chhatri@gmail.com",
+]
 
 // Keep the legacy trigger deployed as a no-op so direct client writes cannot
 // bypass CAPTCHA or send mail. Remove it in a later cleanup after rules are locked.
@@ -52,24 +39,17 @@ export const submitContactForm = functions
       send: async submission => {
         try {
           await Promise.all([
-            sgMail.sendMultiple({
-              to: ["umoor-dakhiliya@sandiegojamaat.net"],
-              cc: [
-                "ibrahim.0814@gmail.com",
-                "qsdoctor@gmail.com",
-                "saifees@gmail.com",
-                "chhatri@gmail.com",
-              ],
+            email.sendEmail({
+              to: JAMAAT_INBOX,
+              cc: JAMAAT_ADMINS,
               replyTo: submission.email,
-              from: "webmaster@sandiegojamaat.net",
-              templateId: TEMPLATE_ID_CONTACT_US_JAMAAT,
-              dynamicTemplateData: { ...submission },
+              subject: `New contact form submission from ${submission.name}`,
+              html: email.contactAdminHtml(submission),
             }),
-            sgMail.send({
+            email.sendEmail({
               to: submission.email,
-              from: "webmaster@sandiegojamaat.net",
-              templateId: TEMPLATE_ID_CONTACT_US_RECEIPT,
-              dynamicTemplateData: { ...submission },
+              subject: "We received your message - San Diego Jamaat",
+              html: email.contactReceiptHtml(submission),
             }),
           ])
         } catch {
@@ -92,41 +72,25 @@ export const newUserRegistration = functions.firestore
   .document("users/{userID}")
   .onCreate(async (change) => {
     const submission = change.data() || {}
-    const jamaat_email = {
-      to: ["umoor-dakhiliya@sandiegojamaat.net"],
-      cc: [
-        submission.email,
-        "ibrahim.0814@gmail.com",
-        "qsdoctor@gmail.com",
-        "saifees@gmail.com",
-        "chhatri@gmail.com",
-      ],
-      from: "webmaster@sandiegojamaat.net",
-      templateId: TEMPLATE_ID_NEW_USER_REGISTRATION_JAMAAT,
-      dynamic_template_data: {
-        firstname: submission.firstname,
-        lastname: submission.lastname,
-        email: submission.email,
-        phone: submission.phone,
-        familyhead: submission.familyhead ? "Yes" : "No",
-      },
-    }
-
-    const receipt_email = {
-      to: submission.email,
-      from: "webmaster@sandiegojamaat.net",
-      templateId: TEMPLATE_ID_NEW_USER_REGISTRATION_RECIEPT,
-      dynamic_template_data: {
-        firstname: submission.firstname,
-        lastname: submission.lastname,
-        email: submission.email,
-        phone: submission.phone,
-        familyhead: submission.familyhead ? "Yes" : "No",
-      },
+    const registration = {
+      firstname: submission.firstname,
+      lastname: submission.lastname,
+      email: submission.email,
+      phone: submission.phone,
+      familyhead: submission.familyhead ? "Yes" : "No",
     }
     return Promise.all([
-      sgMail.sendMultiple(jamaat_email),
-      sgMail.send(receipt_email),
+      email.sendEmail({
+        to: JAMAAT_INBOX,
+        cc: [submission.email, ...JAMAAT_ADMINS].filter(Boolean),
+        subject: `New registration: ${registration.firstname} ${registration.lastname}`,
+        html: email.registrationAdminHtml(registration),
+      }),
+      email.sendEmail({
+        to: submission.email,
+        subject: "Thank you for registering - San Diego Jamaat",
+        html: email.registrationReceiptHtml(registration),
+      }),
     ])
   })
 
@@ -175,21 +139,14 @@ export const disableNewRegistration = functions.https.onCall(
 
 export const sendEmailAfterThaaliSubmission = functions.https.onCall(
   async (data: ThaaliSubmissionEmailData) => {
-    const thaali_submission_email = {
-      to: [...data.userEmails],
-      from: "webmaster@sandiegojamaat.net",
-      replyTo: {
-        email: "faizulmawaidilburhaniyah.sd@gmail.com",
-        name: "Faiz-ul-Mawaid San Diego",
-      },
-      templateId: TEMPLATE_ID_THAALI_SUBMISSIONS,
-      dynamic_template_data: {
-        itemSelections: data.itemSelections,
-        hijriMonthName: data.hijriMonthName,
-        hijriYear: data.hijriYear,
-        familyDisplayName: data.familyDisplayName,
-      },
-    }
+    const html = email.thaaliSubmissionHtml(data)
+    // One separate email per family member, as SendGrid's sendMultiple did.
+    const thaali_submission_emails = [...data.userEmails].map(to => ({
+      to,
+      replyTo: "Faiz-ul-Mawaid San Diego <faizulmawaidilburhaniyah.sd@gmail.com>",
+      subject: `Thaali selections received - ${data.hijriMonthName} ${data.hijriYear}`,
+      html,
+    }))
 
     let sentSuccessfully = false
     let numTry = 0
@@ -198,7 +155,7 @@ export const sendEmailAfterThaaliSubmission = functions.https.onCall(
     while (sentSuccessfully === false && numTry < maxRetry) {
       numTry += 1
       try {
-        await sgMail.sendMultiple(thaali_submission_email)
+        await email.sendEmailBatch(thaali_submission_emails)
         sentSuccessfully = true
         return Promise.resolve()
       } catch (err) {
