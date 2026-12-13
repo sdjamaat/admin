@@ -22,6 +22,15 @@ export const DEFAULT_ADMIN_PERMISSIONS: Record<AdminPermission, boolean> = {
   manage_links: false,
 }
 
+const PERMISSION_KEYS = Object.keys(DEFAULT_ADMIN_PERMISSIONS) as AdminPermission[]
+
+// Keeps only known permissions; anything not set to true is false.
+export function sanitizePermissions(input: any): Record<AdminPermission, boolean> {
+  const out = {} as Record<AdminPermission, boolean>
+  for (const key of PERMISSION_KEYS) out[key] = input?.[key] === true
+  return out
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD_LENGTH = 8
 
@@ -271,8 +280,14 @@ export async function deleteAdminAccount(
   if (uid === callerUid) {
     throw new HttpsError("failed-precondition", "You cannot delete your own account.")
   }
-  await auth.deleteUser(uid).catch(ignoreMissingAuthUser)
+  // A registered member who was promoted keeps their website login;
+  // only their admin access is removed.
+  const isRegisteredUser = (await db.collection("users").doc(uid).get()).data()
+  if (!isRegisteredUser) {
+    await auth.deleteUser(uid).catch(ignoreMissingAuthUser)
+  }
   await db.collection("admins").doc(uid).delete()
+  return { keptLogin: !!isRegisteredUser }
 }
 
 export async function updateUserAccount(
@@ -305,6 +320,10 @@ export async function updateUserAccount(
     const changes = familyChangesForUserUpdate(familySnap.data(), uid, update)
     if (changes) batch.update(familyRef, changes)
   }
+  const adminRef = db.collection("admins").doc(uid)
+  if ((await adminRef.get()).data()) {
+    batch.update(adminRef, { email: update.email })
+  }
   await batch.commit()
 }
 
@@ -331,7 +350,49 @@ export async function deleteUserAccount(
     if (change.kind === "update") batch.update(familyRef, change.changes)
   }
   batch.delete(userRef)
+  // Their login is going away, so any admin access goes with it.
+  batch.delete(db.collection("admins").doc(uid))
 
   await auth.deleteUser(uid).catch(ignoreMissingAuthUser)
   await batch.commit()
+}
+
+/*
+Gives a registered user admin access (admin: true) with the given permissions,
+or takes it away (admin: false). They keep using their existing login;
+promoting also re-enables that login in case new registrations start disabled.
+*/
+export async function setAdminAccess(
+  db: Firestore,
+  auth: Auth,
+  callerUid: string | undefined,
+  input: any,
+) {
+  await assertCaller(db, callerUid, "manage_admin_accounts")
+  const uid = requireUid(input)
+  if (uid === callerUid) {
+    throw new HttpsError("failed-precondition", "You cannot change your own admin access.")
+  }
+  const user = (await db.collection("users").doc(uid).get()).data()
+  if (!user) {
+    throw new HttpsError("not-found", "That account no longer exists.")
+  }
+  const adminRef = db.collection("admins").doc(uid)
+
+  if (input?.admin !== true) {
+    await adminRef.delete()
+    return { admin: false }
+  }
+
+  const permissions = sanitizePermissions(input?.permissions)
+  const existing = (await adminRef.get()).data()
+  await auth.updateUser(uid, { disabled: false })
+  await adminRef.set({
+    uid,
+    email: user.email,
+    name: existing?.name || `${user.firstname} ${user.lastname}`.trim(),
+    admin: true,
+    permissions,
+  })
+  return { admin: true, permissions }
 }

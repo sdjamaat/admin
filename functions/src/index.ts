@@ -151,6 +151,10 @@ export const deleteUserAccount = functions.https.onCall((data, context) =>
   accounts.deleteUserAccount(admin.firestore(), admin.auth(), context.auth?.uid, data)
 )
 
+export const setAdminAccess = functions.https.onCall((data, context) =>
+  accounts.setAdminAccess(admin.firestore(), admin.auth(), context.auth?.uid, data)
+)
+
 /*
 Deactivates new accounts by default after registration
 */

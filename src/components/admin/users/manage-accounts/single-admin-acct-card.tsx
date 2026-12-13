@@ -26,13 +26,20 @@ const { confirm } = Modal
 const showAdminDeleteModal = (adminAccount: any) => {
   confirm({
     title: `Are you sure you want to delete this admin account: ${adminAccount.name}?`,
+    content:
+      "If they also have a website account, only their admin access is removed and they can still sign in to the website.",
     okText: "Delete",
     okType: "danger",
     onOk: async () => {
       try {
         const deleteAdmin = httpsCallable(functions, "deleteAdminAccount")
-        await deleteAdmin({ user: { uid: adminAccount.uid } })
-        CustomMessage("success", `Deleted ${adminAccount.name}`)
+        const result: any = await deleteAdmin({ user: { uid: adminAccount.uid } })
+        CustomMessage(
+          "success",
+          result.data?.keptLogin
+            ? `Removed admin access for ${adminAccount.name}`
+            : `Deleted ${adminAccount.name}`
+        )
       } catch (error: any) {
         CustomMessage("error", error.message, 6)
       }

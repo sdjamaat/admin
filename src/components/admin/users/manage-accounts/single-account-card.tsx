@@ -1,20 +1,22 @@
 import React, { useState } from "react"
-import { Card, Collapse, Modal, Form, Input, InputNumber } from "antd"
+import { Card, Collapse, Modal, Form, Input, InputNumber, Switch, Checkbox, Tag, Alert, Divider } from "antd"
 import { Row, Col, Button } from "react-bootstrap"
 import styled from "styled-components"
 import { httpsCallable } from "firebase/functions"
 import { functions } from "../../../../lib/firebase"
 import { onFinishFailed } from "../../../../functions/forms"
 import CustomMessage from "../../../custom-message"
+import { ADMIN_PERMISSIONS } from "../admin-permissions"
 const { Panel } = Collapse
 const { confirm } = Modal
 
 const showUserDeleteModal = (user: any) => {
   confirm({
     title: `Delete the account for ${user.firstname} ${user.lastname}?`,
-    content: user.familyhead
+    content: (user.familyhead
       ? "This person is a head of family. Deleting them also deletes their family record (address, members and FMB enrollment). This cannot be undone."
-      : "Their login and profile are deleted. Their slot in the family stays, so they can be invited again. This cannot be undone.",
+      : "Their login and profile are deleted. Their slot in the family stays, so they can be invited again. This cannot be undone.") +
+      (user.isAdmin ? " Their admin access is removed too." : ""),
     okText: "Delete",
     okType: "danger",
     onOk: async () => {
@@ -28,14 +30,30 @@ const showUserDeleteModal = (user: any) => {
   })
 }
 
-const EditUserModal = ({ open, user, setVisible }: any) => {
+const permissionsToList = (permissions: any = {}) =>
+  ADMIN_PERMISSIONS.filter(p => permissions[p.key] === true).map(p => p.key)
+
+const EditUserModal = ({ open, user, setVisible, adminRecord, canEditAdminAccess }: any) => {
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
+  const isAdmin = Form.useWatch("isAdmin", form)
 
-  const onFinish = async (values: any) => {
+  const onFinish = async ({ isAdmin, adminPermissions, ...values }: any) => {
     setSaving(true)
     try {
       await httpsCallable(functions, "updateUserAccount")({ uid: user.uid, ...values })
+
+      if (canEditAdminAccess) {
+        const wasAdmin = !!adminRecord
+        const before = permissionsToList(adminRecord?.permissions).sort().join()
+        const after = [...(adminPermissions || [])].sort().join()
+        if (isAdmin !== wasAdmin || (isAdmin && before !== after)) {
+          const permissions = Object.fromEntries(
+            (adminPermissions || []).map((key: string) => [key, true])
+          )
+          await httpsCallable(functions, "setAdminAccess")({ uid: user.uid, admin: isAdmin, permissions })
+        }
+      }
       CustomMessage("success", "Account updated")
       setVisible(false)
     } catch (error: any) {
@@ -64,7 +82,13 @@ const EditUserModal = ({ open, user, setVisible }: any) => {
         layout="vertical"
         onFinish={onFinish}
         onFinishFailed={() => onFinishFailed(form)}
-        initialValues={user}
+        initialValues={{
+          ...user,
+          isAdmin: !!adminRecord,
+          adminPermissions: adminRecord
+            ? permissionsToList(adminRecord.permissions)
+            : ["manage_user_accounts"],
+        }}
         preserve={false}
       >
         <Form.Item name="firstname" label="First name" rules={[{ required: true, whitespace: true }]}>
@@ -93,12 +117,44 @@ const EditUserModal = ({ open, user, setVisible }: any) => {
         >
           <Input inputMode="numeric" maxLength={4} />
         </Form.Item>
+
+        {canEditAdminAccess && (
+          <>
+            <Divider orientation="left" plain>
+              Admin access
+            </Divider>
+            <Form.Item name="isAdmin" label="Admin panel access" valuePropName="checked">
+              <Switch checkedChildren="Admin" unCheckedChildren="No" />
+            </Form.Item>
+            {isAdmin && (
+              <>
+                <Form.Item
+                  name="adminPermissions"
+                  label="Modules they can use"
+                  rules={[{ required: true, type: "array", min: 1, message: "Pick at least one module" }]}
+                >
+                  <Checkbox.Group
+                    style={{ display: "flex", flexDirection: "column", gap: ".3rem" }}
+                    options={ADMIN_PERMISSIONS.map(p => ({ label: p.label, value: p.key }))}
+                  />
+                </Form.Item>
+                {!adminRecord && (
+                  <Alert
+                    type="info"
+                    style={{ marginBottom: "1rem" }}
+                    message="They sign in to the admin panel with the same email and password they use on the website."
+                  />
+                )}
+              </>
+            )}
+          </>
+        )}
       </Form>
     </Modal>
   )
 }
 
-const SingleAccountCard = ({ user }: any) => {
+const SingleAccountCard = ({ user, adminRecord, canManageAdmins, isCurrentUser }: any) => {
   const [editVisible, setEditVisible] = useState(false)
 
   return (
@@ -112,6 +168,11 @@ const SingleAccountCard = ({ user }: any) => {
       >
         <h5>
           {user.firstname} {user.lastname}
+          {adminRecord && (
+            <Tag color="geekblue" style={{ marginLeft: ".5rem", verticalAlign: "middle" }}>
+              Admin
+            </Tag>
+          )}
         </h5>
         <p>{user.email}</p>
         <Collapse style={{ padding: "-10px" }}>
@@ -128,7 +189,7 @@ const SingleAccountCard = ({ user }: any) => {
           <Col xs={6} className="btn-col">
             <Button
               variant="outline-danger"
-              onClick={() => showUserDeleteModal(user)}
+              onClick={() => showUserDeleteModal({ ...user, isAdmin: !!adminRecord })}
             >
               Delete
             </Button>
@@ -144,7 +205,13 @@ const SingleAccountCard = ({ user }: any) => {
         </Row>
       </Card>
       {editVisible && (
-        <EditUserModal open={editVisible} setVisible={setEditVisible} user={user} />
+        <EditUserModal
+          open={editVisible}
+          setVisible={setEditVisible}
+          user={user}
+          adminRecord={adminRecord}
+          canEditAdminAccess={canManageAdmins && !isCurrentUser}
+        />
       )}
     </SingleAccountCardWrapper>
   )

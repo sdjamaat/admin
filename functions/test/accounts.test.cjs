@@ -47,12 +47,12 @@ function fakeAuth(users = {}) {
       state.users[uid] = { email }
       return { uid }
     },
-    updateUser: async (uid, { email }) => {
+    updateUser: async (uid, changes) => {
       if (!state.users[uid]) throw notFound()
-      if (Object.entries(state.users).some(([id, u]) => id !== uid && u.email === email)) {
+      if (changes.email && Object.entries(state.users).some(([id, u]) => id !== uid && u.email === changes.email)) {
         throw Object.assign(new Error("dup"), { code: "auth/email-already-exists" })
       }
-      state.users[uid].email = email
+      Object.assign(state.users[uid], changes)
     },
     deleteUser: async uid => {
       if (!state.users[uid]) throw notFound()
@@ -198,4 +198,64 @@ test("admins cannot delete themselves; others can be deleted", async () => {
   await accounts.deleteAdminAccount(db, auth, "boss", { uid: "helper" })
   assert.equal(db.store.admins.helper, undefined)
   assert.equal(auth.state.users.helper, undefined)
+})
+
+test("promoting a registered user creates an admin record on their existing login", async () => {
+  const db = fakeDb(seed())
+  const auth = fakeAuth(authUsers())
+  auth.state.users.kid.disabled = true
+  await accounts.setAdminAccess(db, auth, "boss", {
+    uid: "kid", admin: true, permissions: { fmb: true, manage_user_accounts: "yes", bogus: true },
+  })
+  assert.deepEqual(db.store.admins.kid, {
+    uid: "kid", email: "z@x.com", name: "Zahra Ali", admin: true,
+    permissions: { manage_user_accounts: false, manage_admin_accounts: false, fmb: true, manage_links: false },
+  })
+  assert.equal(auth.state.users.kid.disabled, false)
+  assert.equal(auth.state.users.kid.email, "z@x.com")
+
+  // Changing permissions later keeps the name an admin may have edited.
+  db.store.admins.kid.name = "Sister Zahra"
+  await accounts.setAdminAccess(db, auth, "boss", { uid: "kid", admin: true, permissions: { manage_user_accounts: true } })
+  assert.equal(db.store.admins.kid.name, "Sister Zahra")
+  assert.equal(db.store.admins.kid.permissions.fmb, false)
+  assert.equal(db.store.admins.kid.permissions.manage_user_accounts, true)
+})
+
+test("only admin managers can promote, and not themselves", async () => {
+  const db = fakeDb(seed())
+  const auth = fakeAuth(authUsers())
+  await assert.rejects(accounts.setAdminAccess(db, auth, "helper", { uid: "kid", admin: true }), /permission/)
+  await assert.rejects(accounts.setAdminAccess(db, auth, "boss", { uid: "boss", admin: false }), /your own admin access/)
+  await assert.rejects(accounts.setAdminAccess(db, auth, "boss", { uid: "ghost", admin: true }), /no longer exists/)
+})
+
+test("removing admin access keeps the user's website account", async () => {
+  const db = fakeDb(seed())
+  const auth = fakeAuth(authUsers())
+  await accounts.setAdminAccess(db, auth, "boss", { uid: "kid", admin: true, permissions: {} })
+  await accounts.setAdminAccess(db, auth, "boss", { uid: "kid", admin: false })
+  assert.equal(db.store.admins.kid, undefined)
+  assert.ok(db.store.users.kid)
+  assert.ok(auth.state.users.kid)
+})
+
+test("deleting a promoted user from the Admins tab keeps their login", async () => {
+  const db = fakeDb(seed())
+  const auth = fakeAuth(authUsers())
+  await accounts.setAdminAccess(db, auth, "boss", { uid: "kid", admin: true, permissions: {} })
+  const result = await accounts.deleteAdminAccount(db, auth, "boss", { uid: "kid" })
+  assert.deepEqual(result, { keptLogin: true })
+  assert.equal(db.store.admins.kid, undefined)
+  assert.ok(auth.state.users.kid)
+})
+
+test("deleting a promoted user's account removes their admin access too", async () => {
+  const db = fakeDb(seed())
+  const auth = fakeAuth(authUsers())
+  await accounts.setAdminAccess(db, auth, "boss", { uid: "kid", admin: true, permissions: {} })
+  await accounts.updateUserAccount(db, auth, "helper", edit({ email: "zahra@x.com" }))
+  assert.equal(db.store.admins.kid.email, "zahra@x.com")
+  await accounts.deleteUserAccount(db, auth, "helper", { uid: "kid" })
+  assert.equal(db.store.admins.kid, undefined)
 })
