@@ -5,9 +5,18 @@ const thaali = require("../lib/thaali.js")
 // Minimal in-memory stand-ins for the Firestore and Auth calls thaali.ts makes.
 function fakeDb(store) {
   return {
+    store,
     collection: col => ({
-      doc: id => ({ get: async () => ({ data: () => store[col]?.[id] }) }),
+      doc: id => ({ col, id, get: async () => ({ data: () => store[col]?.[id] }) }),
     }),
+    runTransaction: async callback => {
+      const pending = []
+      await callback({
+        getAll: async (...refs) => refs.map(ref => ({ data: () => store[ref.col]?.[ref.id] })),
+        set: (ref, value) => pending.push([ref, value]),
+      })
+      for (const [ref, value] of pending) (store[ref.col] = store[ref.col] || {})[ref.id] = value
+    },
   }
 }
 
@@ -53,12 +62,40 @@ test("the website's current userEmails lists still work", async () => {
   assert.deepEqual(await thaali.thaaliRecipients(db, signedIn("kid", "z@x.com"), [" Z@X.com "]), ["z@x.com"])
 })
 
-test("thaali emails never go to addresses outside the caller's family", async () => {
+test("members can send the confirmation to any valid address", async () => {
   const db = fakeDb(seed())
   const kid = signedIn("kid", "z@x.com")
-  await assert.rejects(thaali.thaaliRecipients(db, kid, ["victim@evil.com"]), /own or your family head/)
-  await assert.rejects(thaali.thaaliRecipients(db, kid, ["z@x.com", "victim@evil.com"]), /own or your family head/)
-  await assert.rejects(thaali.thaaliRecipients(db, signedIn("loner", "l@x.com"), ["h@x.com"]), /own or your family head/)
+  assert.deepEqual(await thaali.thaaliRecipients(db, kid, [" Friend@Example.com "]), ["friend@example.com"])
+  await assert.rejects(thaali.thaaliRecipients(db, kid, ["not-an-email"]), /valid email/)
+  await assert.rejects(thaali.thaaliRecipients(db, kid, [42]), /valid email/)
+  const tooMany = Array.from({ length: thaali.MAX_RECIPIENTS_PER_CALL + 1 }, (_, i) => `p${i}@x.com`)
+  await assert.rejects(thaali.thaaliRecipients(db, kid, tooMany), /at most/)
+})
+
+test("each member has a daily email allowance", async () => {
+  const db = fakeDb(seed())
+  const kid = signedIn("kid", "z@x.com")
+  const now = Date.UTC(2026, 11, 13)
+  for (let i = 0; i < thaali.MAX_EMAILS_PER_DAY; i++) {
+    await thaali.thaaliRecipients(db, kid, [`p${i}@x.com`], now)
+  }
+  assert.equal(db.store.thaaliEmailQuotas.kid.count, thaali.MAX_EMAILS_PER_DAY)
+  await assert.rejects(thaali.thaaliRecipients(db, kid, ["one-more@x.com"], now), /Too many/)
+  // Another member has their own allowance, and the caller's resets after a day.
+  await thaali.thaaliRecipients(db, signedIn("head", "h@x.com"), undefined, now)
+  await thaali.thaaliRecipients(db, kid, ["next-day@x.com"], now + 24 * 60 * 60 * 1000 + 1)
+  assert.equal(db.store.thaaliEmailQuotas.kid.count, 1)
+})
+
+test("a call that goes over the allowance sends nothing", async () => {
+  const db = fakeDb(seed())
+  const kid = signedIn("kid", "z@x.com")
+  const now = Date.UTC(2026, 11, 13)
+  db.store.thaaliEmailQuotas = { kid: { count: thaali.MAX_EMAILS_PER_DAY - 1, resetAt: now + 1000 } }
+  await assert.rejects(thaali.thaaliRecipients(db, kid, ["a@x.com", "b@x.com"], now), /Too many/)
+  assert.equal(db.store.thaaliEmailQuotas.kid.count, thaali.MAX_EMAILS_PER_DAY - 1)
+  db.store.thaaliEmailQuotas.kid.count = "corrupt"
+  await assert.rejects(thaali.thaaliRecipients(db, kid, ["a@x.com"], now), /Too many/)
 })
 
 test("a signed-in caller with no member record cannot send", async () => {

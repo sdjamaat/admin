@@ -2,7 +2,7 @@ export interface ThaaliSubmissionEmailData {
   itemSelections: SingleItemSelection[],
   hijriMonthName: string,
   hijriYear: string,
-  // Optional: limits which allowed addresses get it (see thaali.ts).
+  // Optional: where to send it; defaults to the caller and family head (see thaali.ts).
   userEmails?: string[]
   familyDisplayName: string
 }

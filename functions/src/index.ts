@@ -139,8 +139,8 @@ export const disableNewRegistration = functions.https.onCall(
 )
 
 /*
-Sends the thaali confirmation. Requires a signed-in member; recipients come from
-their own user and family records, never from the client (see thaali.ts).
+Sends the thaali confirmation. Requires a signed-in member; sends are capped
+per call and per day (see thaali.ts).
 */
 export const sendEmailAfterThaaliSubmission = functions.https.onCall(
   async (data: ThaaliSubmissionEmailData, context) => {
