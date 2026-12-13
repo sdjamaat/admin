@@ -1,5 +1,5 @@
 import React, { useState } from "react"
-import { Card, Collapse, Modal, Form, Input, InputNumber, Switch, Checkbox, Tag, Alert, Divider } from "antd"
+import { Card, Collapse, Modal, Form, Input, InputNumber, Switch, Checkbox, Tag } from "antd"
 import { Row, Col, Button } from "react-bootstrap"
 import styled from "styled-components"
 import { httpsCallable } from "firebase/functions"
@@ -73,86 +73,190 @@ const EditUserModal = ({ open, user, setVisible, adminRecord, canEditAdminAccess
       open={open}
       onOk={() => form.submit()}
       onCancel={onCancel}
-      okText="Save"
+      okText="Save changes"
       confirmLoading={saving}
+      width={600}
       destroyOnClose
     >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={onFinish}
-        onFinishFailed={() => onFinishFailed(form)}
-        initialValues={{
-          ...user,
-          isAdmin: !!adminRecord,
-          adminPermissions: adminRecord
-            ? permissionsToList(adminRecord.permissions)
-            : ["manage_user_accounts"],
-        }}
-        preserve={false}
-      >
-        <Form.Item name="firstname" label="First name" rules={[{ required: true, whitespace: true }]}>
-          <Input />
-        </Form.Item>
-        <Form.Item name="lastname" label="Last name" rules={[{ required: true, whitespace: true }]}>
-          <Input />
-        </Form.Item>
-        <Form.Item
-          name="email"
-          label="Email (also changes their login)"
-          rules={[{ required: true, type: "email", message: "Please enter a valid email" }]}
+      <EditFormWrapper>
+        <Form
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={onFinish}
+          onFinishFailed={() => onFinishFailed(form)}
+          initialValues={{
+            ...user,
+            isAdmin: !!adminRecord,
+            adminPermissions: adminRecord
+              ? permissionsToList(adminRecord.permissions)
+              : ["manage_user_accounts"],
+          }}
+          preserve={false}
         >
-          <Input />
-        </Form.Item>
-        <Form.Item name="its" label="ITS #" rules={[{ required: true }]}>
-          <InputNumber style={{ width: "100%" }} controls={false} />
-        </Form.Item>
-        <Form.Item name="phone" label="Phone" rules={[{ required: true }]}>
-          <InputNumber style={{ width: "100%" }} controls={false} />
-        </Form.Item>
-        <Form.Item
-          name="yob"
-          label="Year of birth"
-          rules={[{ required: true, pattern: /^\d{4}$/, message: "Please enter a 4-digit year" }]}
-        >
-          <Input inputMode="numeric" maxLength={4} />
-        </Form.Item>
-
-        {canEditAdminAccess && (
-          <>
-            <Divider orientation="left" plain>
-              Admin access
-            </Divider>
-            <Form.Item name="isAdmin" label="Admin panel access" valuePropName="checked">
-              <Switch checkedChildren="Admin" unCheckedChildren="No" />
+          <div className="grid two">
+            <Form.Item name="firstname" label="First name" rules={[{ required: true, whitespace: true, message: "Enter a first name" }]}>
+              <Input />
             </Form.Item>
-            {isAdmin && (
-              <>
+            <Form.Item name="lastname" label="Last name" rules={[{ required: true, whitespace: true, message: "Enter a last name" }]}>
+              <Input />
+            </Form.Item>
+          </div>
+
+          <Form.Item
+            name="email"
+            label="Email"
+            extra="Changing this also changes the email they log in with."
+            rules={[{ required: true, type: "email", message: "Enter a valid email" }]}
+          >
+            <Input />
+          </Form.Item>
+
+          <div className="grid three">
+            <Form.Item name="its" label="ITS #" rules={[{ required: true, message: "Enter an ITS #" }]}>
+              <InputNumber style={{ width: "100%" }} controls={false} />
+            </Form.Item>
+            <Form.Item name="phone" label="Phone" rules={[{ required: true, message: "Enter a phone number" }]}>
+              <InputNumber style={{ width: "100%" }} controls={false} />
+            </Form.Item>
+            <Form.Item
+              name="yob"
+              label="Year of birth"
+              rules={[{ required: true, pattern: /^\d{4}$/, message: "Enter a 4-digit year" }]}
+            >
+              <Input inputMode="numeric" maxLength={4} />
+            </Form.Item>
+          </div>
+
+          {canEditAdminAccess && (
+            <div className={`admin-box${isAdmin ? " on" : ""}`}>
+              <div className="admin-header">
+                <div>
+                  <div className="admin-title">Admin access</div>
+                  <div className="muted">
+                    Lets them log in to the admin panel with their website email and password.
+                  </div>
+                </div>
+                <Form.Item name="isAdmin" valuePropName="checked" noStyle>
+                  <Switch aria-label="Admin access" />
+                </Form.Item>
+              </div>
+
+              {isAdmin && (
                 <Form.Item
                   name="adminPermissions"
-                  label="Modules they can use"
+                  className="modules"
                   rules={[{ required: true, type: "array", min: 1, message: "Pick at least one module" }]}
                 >
-                  <Checkbox.Group
-                    style={{ display: "flex", flexDirection: "column", gap: ".3rem" }}
-                    options={ADMIN_PERMISSIONS.map(p => ({ label: p.label, value: p.key }))}
-                  />
+                  <Checkbox.Group>
+                    {ADMIN_PERMISSIONS.map(p => (
+                      <Checkbox key={p.key} value={p.key}>
+                        <span className="module-label">{p.label}</span>
+                        <span className="muted">{p.description}</span>
+                      </Checkbox>
+                    ))}
+                  </Checkbox.Group>
                 </Form.Item>
-                {!adminRecord && (
-                  <Alert
-                    type="info"
-                    style={{ marginBottom: "1rem" }}
-                    message="They sign in to the admin panel with the same email and password they use on the website."
-                  />
-                )}
-              </>
-            )}
-          </>
-        )}
-      </Form>
+              )}
+            </div>
+          )}
+        </Form>
+      </EditFormWrapper>
     </Modal>
   )
 }
+
+const EditFormWrapper = styled.div`
+  padding-top: 0.5rem;
+
+  .grid {
+    display: grid;
+    column-gap: 1rem;
+  }
+  .grid.two {
+    grid-template-columns: 1fr 1fr;
+  }
+  .grid.three {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  @media (max-width: 575px) {
+    .grid.two,
+    .grid.three {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .ant-form-item {
+    margin-bottom: 1rem;
+  }
+  .ant-form-item-extra {
+    margin-top: 0.15rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .muted {
+    display: block;
+    color: rgba(0, 0, 0, 0.5);
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  .admin-box {
+    margin: 0.5rem 0 0.75rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #fafafa;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .admin-box.on {
+    border-color: #adc6ff;
+    background: #f5f8ff;
+  }
+  .admin-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+  }
+  .admin-title {
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  .ant-switch {
+    flex-shrink: 0;
+  }
+  .ant-switch:focus {
+    outline: none;
+  }
+
+  .modules {
+    margin: 0;
+    padding: 0 1rem 0.9rem;
+  }
+  .modules .ant-checkbox-group {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+  }
+  .modules .ant-checkbox-wrapper {
+    margin: 0;
+    padding: 0.6rem 0.8rem;
+    align-items: flex-start;
+  }
+  .modules .ant-checkbox-wrapper + .ant-checkbox-wrapper {
+    border-top: 1px solid #f0f0f0;
+  }
+  .modules .ant-checkbox {
+    margin-top: 0.2rem;
+  }
+  .module-label {
+    display: block;
+  }
+`
 
 const SingleAccountCard = ({ user, adminRecord, canManageAdmins, isCurrentUser }: any) => {
   const [editVisible, setEditVisible] = useState(false)
