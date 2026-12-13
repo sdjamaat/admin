@@ -31,13 +31,15 @@ jobs:
       - name: Write functions environment
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          # Temporary fallback provider; remove after 2027-02-28 (see functions/src/email.ts).
+          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
           CONTACT_ALLOWED_HOSTNAMES: ${{ vars.CONTACT_ALLOWED_HOSTNAMES }}
           CONTACT_RULES_READY: ${{ vars.CONTACT_RULES_READY }}
         run: |
           test -n "$RESEND_API_KEY" || { echo "Missing RESEND_API_KEY"; exit 1; }
           test -n "$CONTACT_ALLOWED_HOSTNAMES" || { echo "Configure CONTACT_ALLOWED_HOSTNAMES first (see contact-form-rollout.md)"; exit 1; }
           test "$CONTACT_RULES_READY" = "true" || { echo "Verify private contact quota rules first (see contact-form-rollout.md)"; exit 1; }
-          printf 'RESEND_API_KEY=%s\nCONTACT_ALLOWED_HOSTNAMES=%s\n' "$RESEND_API_KEY" "$CONTACT_ALLOWED_HOSTNAMES" > functions/.env
+          printf 'RESEND_API_KEY=%s\nSENDGRID_API_KEY=%s\nCONTACT_ALLOWED_HOSTNAMES=%s\n' "$RESEND_API_KEY" "$SENDGRID_API_KEY" "$CONTACT_ALLOWED_HOSTNAMES" > functions/.env
 
       - name: Deploy to Firebase
         run: npx firebase-tools deploy --only functions:submitContactForm,functions:newContactFormSubmission --project production --token "$FIREBASE_TOKEN"
