@@ -5,9 +5,7 @@ const email = require("../lib/email.js")
 test("direct Firestore writes cannot send contact emails", async () => {
   const deliveries = []
   const originalSend = email.sendEmail
-  const originalBatch = email.sendEmailBatch
   email.sendEmail = async message => deliveries.push(message)
-  email.sendEmailBatch = async messages => deliveries.push(...messages)
   try {
     const { newContactFormSubmission } = require("../lib/index.js")
     await newContactFormSubmission.run(
@@ -25,7 +23,6 @@ test("direct Firestore writes cannot send contact emails", async () => {
     assert.equal(deliveries.length, 0)
   } finally {
     email.sendEmail = originalSend
-    email.sendEmailBatch = originalBatch
   }
 })
 
@@ -352,4 +349,11 @@ test("email templates escape user-supplied HTML", () => {
   assert.ok(!html.includes("<script>"))
   assert.ok(html.includes("&lt;script&gt;"))
   assert.ok(html.includes("&quot;&amp;&#39;"))
+})
+
+test("emails embed the logo shipped with the functions bundle", () => {
+  const fs = require("node:fs")
+  const path = require("node:path")
+  assert.ok(fs.statSync(path.join(__dirname, "../assets/email-logo.png")).size > 0)
+  assert.ok(email.thaaliSubmissionHtml({ itemSelections: [] }).includes('src="cid:logo"'))
 })

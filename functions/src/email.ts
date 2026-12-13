@@ -1,6 +1,9 @@
+import { readFileSync } from "fs"
+import { join } from "path"
 import { Resend } from "resend"
 
-export const FROM = "San Diego Jamaat <webmaster@sandiegojamaat.net>"
+// Templates below reproduce the SendGrid dynamic templates we used before.
+export const FROM = "SD Jamaat Webmaster <webmaster@sandiegojamaat.net>"
 
 export interface EmailMessage {
   to: string | string[]
@@ -14,21 +17,24 @@ let client: Resend | undefined
 // Created lazily so offline tests and builds never need the API key.
 const resend = () => (client ??= new Resend(process.env.RESEND_API_KEY))
 
+// The logo is embedded in each email (referenced as cid:logo) so it never
+// depends on an externally hosted image.
+let logo: Buffer | undefined
+const logoAttachment = () => ({
+  filename: "logo.png",
+  content: (logo ??= readFileSync(join(__dirname, "../assets/email-logo.png"))),
+  contentId: "logo",
+})
+
 // Resend returns `{ error }` instead of throwing; normalize to a thrown error
 // so callers can keep using try/catch and Promise.all.
 export async function sendEmail(message: EmailMessage): Promise<void> {
-  const { error } = await resend().emails.send({ from: FROM, ...message })
+  const { error } = await resend().emails.send({
+    from: FROM,
+    ...message,
+    attachments: [logoAttachment()],
+  })
   if (error) throw new Error(`Resend: ${error.name}`)
-}
-
-// Sends each message as its own email (recipients don't see each other).
-// Resend accepts up to 100 emails per batch call.
-export async function sendEmailBatch(messages: EmailMessage[]): Promise<void> {
-  for (let i = 0; i < messages.length; i += 100) {
-    const chunk = messages.slice(i, i + 100).map(m => ({ from: FROM, ...m }))
-    const { error } = await resend().batch.send(chunk)
-    if (error) throw new Error(`Resend: ${error.name}`)
-  }
 }
 
 const escape = (value: unknown) =>
@@ -39,19 +45,31 @@ const escape = (value: unknown) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
 
-const layout = (body: string) => `<!DOCTYPE html>
-<html><body style="font-family:Arial,Helvetica,sans-serif;color:#222;line-height:1.5;max-width:600px;margin:0 auto;padding:16px">
-${body}
-<p style="color:#777;font-size:12px;margin-top:32px">San Diego Jamaat &middot; sandiegojamaat.net</p>
-</body></html>`
+const UNMONITORED = "Note: This is an unmonitored inbox. Please do not reply to this email."
 
-const fieldTable = (rows: [string, unknown][]) =>
-  `<table cellpadding="6" style="border-collapse:collapse">${rows
+const layout = (heading: string, body: string, footer: string) => `<!DOCTYPE html>
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#ffffff">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"><tr><td align="center">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:arial,helvetica,sans-serif;font-size:14px;line-height:22px;color:#000000">
+<tr><td style="padding:30px 10px 0" align="center"><img src="cid:logo" width="120" alt="Anjuman-e-Mohammedi San Diego" style="display:block;width:120px;height:auto;border:0"></td></tr>
+<tr><td style="padding:10px 10px 0;text-align:center">${heading}</td></tr>
+<tr><td style="padding:18px 10px">${body}</td></tr>
+<tr><td style="padding:0 10px"><div style="border-top:2px solid #9b9999"></div></td></tr>
+<tr><td style="padding:18px 10px;text-align:center;color:#b3b0b0;font-size:13px;line-height:18px">${footer}</td></tr>
+</table></td></tr></table></body></html>`
+
+const h3 = (text: string) => `<h3 style="margin:12px 0">${text}</h3>`
+
+const fieldList = (rows: [string, unknown][]) =>
+  `<ul>${rows
     .map(
       ([label, value]) =>
-        `<tr><td style="font-weight:bold;vertical-align:top">${escape(label)}</td><td style="white-space:pre-wrap">${escape(value)}</td></tr>`,
+        `<li><strong>${escape(label)}</strong>: <span style="white-space:pre-wrap">${escape(value)}</span></li>`,
     )
-    .join("")}</table>`
+    .join("")}</ul>`
+
+const signoff = (greeting: string) => `<br>${greeting}<br>Webmaster`
 
 interface ContactSubmission {
   name: string
@@ -60,20 +78,42 @@ interface ContactSubmission {
   message: string
 }
 
+export const contactAdminSubject = (s: ContactSubmission) =>
+  `[SDJ Website] Contact Form Submission - ${s.name}`
+
 export const contactAdminHtml = (s: ContactSubmission) =>
-  layout(`<h2>New contact form submission</h2>
-${fieldTable([
+  layout(
+    h3("New 'Contact Us' Form Submission"),
+    `Salaam-e-Jameel,<br><br>
+${escape(s.name)} has submitted information via the 'Contact Us' form on the jamaat website. Please find their information attached below:
+${fieldList([
   ["Name", s.name],
   ["Email", s.email],
   ["Phone", s.phone],
   ["Message", s.message],
 ])}
-<p>Reply to this email to respond directly to ${escape(s.name)}.</p>`)
+You can reply to this email to respond to ${escape(s.name)} directly.<br>
+${signoff("WasSalaam.")}`,
+    "Sent from the 'Contact Us' form on sandiegojamaat.net.",
+  )
+
+export const CONTACT_RECEIPT_SUBJECT = "[SDJ Website] We received your message"
 
 export const contactReceiptHtml = (s: ContactSubmission) =>
-  layout(`<p>Salaam ${escape(s.name)},</p>
-<p>Thank you for contacting San Diego Jamaat. We have received your message and will get back to you soon.</p>
-${fieldTable([["Your message", s.message]])}`)
+  layout(
+    h3("Thank You for Contacting Us"),
+    `Salaams,<br><br>
+This email confirms that we have received your message via the 'Contact Us' form on the San Diego Jamaat website. A member of the jamaat will get back to you soon.<br><br>
+A copy of your submission is listed below:
+${fieldList([
+  ["Name", s.name],
+  ["Email", s.email],
+  ["Phone", s.phone],
+  ["Message", s.message],
+])}
+${signoff("WasSalaam,")}`,
+    UNMONITORED,
+  )
 
 interface Registration {
   firstname: string
@@ -83,26 +123,47 @@ interface Registration {
   familyhead: string
 }
 
+const FIREBASE_USERS_URL =
+  "https://console.firebase.google.com/project/sdj-production/authentication/users"
+
+export const registrationAdminSubject = (r: Registration) =>
+  `[SDJ Website] New User Registration - ${r.firstname} ${r.lastname}`
+
 export const registrationAdminHtml = (r: Registration) =>
-  layout(`<h2>New user registration</h2>
-${fieldTable([
-  ["First name", r.firstname],
-  ["Last name", r.lastname],
+  layout(
+    h3("New User Registration Alert"),
+    `Salaam-e-Jameel,<br><br>
+${escape(r.firstname)} has registered as a new user on the jamaat website. Please find their information attached below:
+${fieldList([
+  ["Name", `${r.firstname} ${r.lastname}`],
+  ["Head of Family", r.familyhead],
   ["Email", r.email],
   ["Phone", r.phone],
-  ["Family head", r.familyhead],
 ])}
-<p>Please review and activate this account in the admin portal.</p>`)
+New user accounts are automatically disabled. To enable this account, visit the Firebase console <a href="${FIREBASE_USERS_URL}" style="color:#1188E6;text-decoration:none">here</a>.<br>
+${signoff("WasSalaam.")}`,
+    UNMONITORED,
+  )
+
+export const REGISTRATION_RECEIPT_SUBJECT =
+  "[SDJ Website] Welcome to Anjuman-e-Mohammedi San Diego"
 
 export const registrationReceiptHtml = (r: Registration) =>
-  layout(`<p>Salaam ${escape(r.firstname)},</p>
-<p>Thank you for registering with San Diego Jamaat. Your account will be reviewed and activated by an administrator shortly.</p>
-${fieldTable([
+  layout(
+    h3("Welcome to Anjuman-e-Mohammedi San Diego"),
+    `Salaams,<br><br>
+This email confirms that you have successfully registered on the San Diego Jamaat web portal. Please note that admin approval of your account is required before you are able to login. When your account is approved, an administrator will reach out to you.<br><br>
+If you have any further questions or concerns in the meantime, please reach out to <a href="mailto:admin@sandiegojamaat.net" style="color:#1188E6;text-decoration:none">admin@sandiegojamaat.net</a> for help.<br><br>
+Your registration details are listed below:
+${fieldList([
   ["Name", `${r.firstname} ${r.lastname}`],
+  ["Head of Family", r.familyhead],
   ["Email", r.email],
   ["Phone", r.phone],
-  ["Family head", r.familyhead],
-])}`)
+])}
+${signoff("WasSalaam,")}`,
+    UNMONITORED,
+  )
 
 interface ThaaliSelection {
   itemName: string
@@ -110,21 +171,30 @@ interface ThaaliSelection {
   thaaliChoice: string
 }
 
-export const thaaliSubmissionHtml = (d: {
+interface ThaaliSubmission {
   familyDisplayName: string
   hijriMonthName: string
   hijriYear: string
   itemSelections: ThaaliSelection[]
-}) =>
-  layout(`<p>Salaam ${escape(d.familyDisplayName)},</p>
-<p>Your thaali selections for <strong>${escape(d.hijriMonthName)} ${escape(d.hijriYear)}</strong> have been received.</p>
-<table cellpadding="6" style="border-collapse:collapse;border:1px solid #ddd">
-<tr style="background:#f4f4f4"><th align="left">Date</th><th align="left">Item</th><th align="left">Choice</th></tr>
+}
+
+export const thaaliSubmissionSubject = (d: ThaaliSubmission) =>
+  `[SDJ Website] ${d.hijriMonthName} ${d.hijriYear} Thaali Selections Received!`
+
+export const thaaliSubmissionHtml = (d: ThaaliSubmission) =>
+  layout(
+    `${h3("Thaali Submission Confirmation")}${h3(`${escape(d.hijriMonthName)} ${escape(d.hijriYear)}`)}`,
+    `Salaams,<br><br>
+This email confirms that you have successfully submitted thaali preferences for ${escape(d.familyDisplayName)}.<br><br>
+A copy of your family's thaali choices is recorded below:<br><br>
 ${(d.itemSelections || [])
   .map(
-    i =>
-      `<tr><td>${escape(i.itemDate)}</td><td>${escape(i.itemName)}</td><td>${escape(i.thaaliChoice)}</td></tr>`,
+    i => `<div style="padding:5px;border-left:1px solid gray;margin-bottom:8px"><div style="padding-left:10px">
+<div style="padding-bottom:5px">${escape(i.itemName)}</div>
+<div style="padding-bottom:5px;color:gray">${escape(i.itemDate)}</div>
+<div style="padding-bottom:5px;color:gray">Size: ${escape(i.thaaliChoice)}</div>
+</div></div>`,
   )
-  .join("")}
-</table>
-<p>If anything looks wrong, reply to this email to reach Faiz-ul-Mawaid.</p>`)
+  .join("")}`,
+    "Faiz-ul-Mawaid il-Burhaniyah San Diego",
+  )

@@ -43,12 +43,12 @@ export const submitContactForm = functions
               to: JAMAAT_INBOX,
               cc: JAMAAT_ADMINS,
               replyTo: submission.email,
-              subject: `New contact form submission from ${submission.name}`,
+              subject: email.contactAdminSubject(submission),
               html: email.contactAdminHtml(submission),
             }),
             email.sendEmail({
               to: submission.email,
-              subject: "We received your message - San Diego Jamaat",
+              subject: email.CONTACT_RECEIPT_SUBJECT,
               html: email.contactReceiptHtml(submission),
             }),
           ])
@@ -83,12 +83,12 @@ export const newUserRegistration = functions.firestore
       email.sendEmail({
         to: JAMAAT_INBOX,
         cc: [submission.email, ...JAMAAT_ADMINS].filter(Boolean),
-        subject: `New registration: ${registration.firstname} ${registration.lastname}`,
+        subject: email.registrationAdminSubject(registration),
         html: email.registrationAdminHtml(registration),
       }),
       email.sendEmail({
         to: submission.email,
-        subject: "Thank you for registering - San Diego Jamaat",
+        subject: email.REGISTRATION_RECEIPT_SUBJECT,
         html: email.registrationReceiptHtml(registration),
       }),
     ])
@@ -144,7 +144,7 @@ export const sendEmailAfterThaaliSubmission = functions.https.onCall(
     const thaali_submission_emails = [...data.userEmails].map(to => ({
       to,
       replyTo: "Faiz-ul-Mawaid San Diego <faizulmawaidilburhaniyah.sd@gmail.com>",
-      subject: `Thaali selections received - ${data.hijriMonthName} ${data.hijriYear}`,
+      subject: email.thaaliSubmissionSubject(data),
       html,
     }))
 
@@ -155,7 +155,7 @@ export const sendEmailAfterThaaliSubmission = functions.https.onCall(
     while (sentSuccessfully === false && numTry < maxRetry) {
       numTry += 1
       try {
-        await email.sendEmailBatch(thaali_submission_emails)
+        await Promise.all(thaali_submission_emails.map(email.sendEmail))
         sentSuccessfully = true
         return Promise.resolve()
       } catch (err) {
