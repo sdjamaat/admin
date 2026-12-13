@@ -44,6 +44,6 @@ jobs:
           printf 'RESEND_API_KEY=%s\nSENDGRID_API_KEY=%s\nCONTACT_ALLOWED_HOSTNAMES=%s\n' "$RESEND_API_KEY" "$SENDGRID_API_KEY" "$CONTACT_ALLOWED_HOSTNAMES" > functions/.env
 
       - name: Deploy to Firebase
-        run: npx firebase-tools deploy --only functions:submitContactForm,functions:newContactFormSubmission,functions:createAdminAccount,functions:deleteAdminAccount,functions:updateUserAccount,functions:deleteUserAccount,functions:setAdminAccess --project production --token "$FIREBASE_TOKEN"
+        run: npx firebase-tools deploy --only functions:submitContactForm,functions:newContactFormSubmission,functions:createAdminAccount,functions:deleteAdminAccount,functions:updateUserAccount,functions:deleteUserAccount,functions:setAdminAccess,functions:newUserRegistration,functions:sendEmailAfterThaaliSubmission --project production --token "$FIREBASE_TOKEN"
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
