@@ -80,7 +80,7 @@ and per-IP quotas; the global quota remains.
 ## 3. Test in an isolated environment
 
 Deploy the functions to the development Firebase project with private quota rules,
-a development Turnstile widget, and a SendGrid sandbox/test sink. Cloudflare's
+a development Turnstile widget, and a Resend test recipient (for example `delivered@resend.dev`). Cloudflare's
 public test keys may be used only with a non-production backend; production must
 never accept them. Do not point preview tests at production with a test secret.
 
@@ -120,13 +120,13 @@ production Turnstile challenge.
    allows here too. The no-op legacy trigger already prevents email bypass, but
    rules are needed to prevent junk database writes and contact tampering.
 3. Verify a controlled legitimate submission and confirm the quotas are private.
-   Check function errors and SendGrid delivery status without logging form content.
+   Check function errors and Resend delivery status without logging form content.
 
 The submitter is no longer CC'd on the administrator email; they receive only the
 receipt, and administrators can reply using Reply-To. A mail-provider failure can
 leave a saved contact record and consume quota. The callable reports failure and
 never automatically retries mail; inspect saved records when investigating a
-partial SendGrid failure. This avoids silent success and automatic duplicate mail.
+partial email-provider failure. This avoids silent success and automatic duplicate mail.
 
 ## Rollback
 

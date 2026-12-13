@@ -1,15 +1,11 @@
 const { test } = require("node:test")
 const assert = require("node:assert/strict")
-const sgMail = require("@sendgrid/mail")
+const email = require("../lib/email.js")
 
 test("direct Firestore writes cannot send contact emails", async () => {
   const deliveries = []
-  const originalSetApiKey = sgMail.setApiKey
-  sgMail.setApiKey = () => {} // No provider configuration is needed for offline tests.
-  const originalSend = sgMail.send
-  const originalSendMultiple = sgMail.sendMultiple
-  sgMail.send = async message => deliveries.push(message)
-  sgMail.sendMultiple = async message => deliveries.push(message)
+  const originalSend = email.sendEmail
+  email.sendEmail = async message => deliveries.push(message)
   try {
     const { newContactFormSubmission } = require("../lib/index.js")
     await newContactFormSubmission.run(
@@ -26,9 +22,7 @@ test("direct Firestore writes cannot send contact emails", async () => {
     )
     assert.equal(deliveries.length, 0)
   } finally {
-    sgMail.setApiKey = originalSetApiKey
-    sgMail.send = originalSend
-    sgMail.sendMultiple = originalSendMultiple
+    email.sendEmail = originalSend
   }
 })
 
@@ -342,5 +336,48 @@ test("IP and global quotas bound submissions even when senders rotate email addr
       [...db.records.keys()].filter(key => key.startsWith("contact/")).length,
       limit,
     )
+  }
+})
+
+test("email templates escape user-supplied HTML", () => {
+  const html = email.contactAdminHtml({
+    name: "<script>x</script>",
+    email: "a@example.com",
+    phone: "1",
+    message: "\"&'",
+  })
+  assert.ok(!html.includes("<script>"))
+  assert.ok(html.includes("&lt;script&gt;"))
+  assert.ok(html.includes("&quot;&amp;&#39;"))
+})
+
+test("emails reference the pinned, hosted logo", () => {
+  const html = email.thaaliSubmissionHtml({ itemSelections: [] })
+  assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/gh\/sdjamaat\/admin@[0-9a-f]{40}\/functions\/assets\/email-logo\.png"/)
+})
+
+test("falls back to SendGrid when Resend fails, and only if configured", async () => {
+  const sgMail = require("@sendgrid/mail")
+  const sent = []
+  const original = { send: sgMail.send, setApiKey: sgMail.setApiKey }
+  const env = { ...process.env }
+  sgMail.setApiKey = () => {}
+  sgMail.send = async message => sent.push(message)
+  const message = { to: "a@example.com", subject: "s", html: "<p>h</p>" }
+  try {
+    // No RESEND_API_KEY makes the Resend client throw before any network call.
+    delete process.env.RESEND_API_KEY
+    process.env.SENDGRID_API_KEY = "SG.test"
+    await email.sendEmail(message)
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].to, "a@example.com")
+    assert.equal(sent[0].from, email.FROM)
+
+    delete process.env.SENDGRID_API_KEY
+    await assert.rejects(email.sendEmail(message))
+    assert.equal(sent.length, 1)
+  } finally {
+    Object.assign(sgMail, original)
+    process.env = env
   }
 })
