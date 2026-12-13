@@ -84,6 +84,11 @@ const Navigation = () => {
 }
 
 const NavbarWrapper = styled.div`
+  /* Bootstrap puts sticky-top at z-index 1020, above antd's modal (1000),
+     so the navbar covered dialogs. Keep it just below them. */
+  .sticky-top {
+    z-index: 999;
+  }
   .dropdown:active {
     background-color: transparent;
   }
