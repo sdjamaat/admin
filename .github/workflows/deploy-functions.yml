@@ -6,6 +6,8 @@ on:
     paths:
       - "functions/**"
       - "firebase.json"
+      - ".github/workflows/deploy-functions.yml"
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -40,6 +42,6 @@ jobs:
           printf 'SENDGRID_API_KEY=%s\nCONTACT_ALLOWED_HOSTNAMES=%s\n' "$SENDGRID_API_KEY" "$CONTACT_ALLOWED_HOSTNAMES" > functions/.env
 
       - name: Deploy to Firebase
-        run: npx firebase-tools deploy --only functions:submitContactForm,functions:newContactFormSubmission --project production --token "$FIREBASE_TOKEN"
+        run: npx firebase-tools deploy --only functions:submitContactForm,functions:newContactFormSubmission,functions:createAdminAccount,functions:deleteAdminAccount,functions:updateUserAccount,functions:deleteUserAccount,functions:setAdminAccess --project production --token "$FIREBASE_TOKEN"
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
