@@ -18,14 +18,14 @@ Administration portal for the San Diego Dawoodi Bohra Jamaat website and its mem
 - Vite 6
 - Ant Design, React Bootstrap, and styled-components
 - Firebase Authentication, Firestore, and callable Functions
-- Firebase Functions with Resend (email), with a temporary SendGrid fallback
+- Firebase Functions with Resend for transactional email
 - Netlify
 
 ## Frontend development
 
 ### Requirements
 
-- Node.js 20 recommended (and required by the Firebase Functions package)
+- Node.js 22 (required by the Firebase Functions package and used in CI)
 - npm
 - Development Firebase configuration and an authorized development admin account from a project maintainer
 
@@ -75,7 +75,9 @@ Run `npm run build` before opening a pull request to catch TypeScript and produc
 
 ## Firebase Functions
 
-The `functions/` package contains the shared backend functions for contact-form emails, registration emails, administrator-account removal, registration deactivation, and thaali confirmation emails.
+The `functions/` package contains the shared backend functions for the website and admin panel: contact-form emails, new-registration emails, thaali confirmation emails, account management (creating and deleting admin accounts, editing and deleting user accounts, granting admin access), and deactivating new registrations.
+
+All email is sent through [Resend](https://resend.com) from `webmaster@sandiegojamaat.net` (code in `functions/src/email.ts`). The `sandiegojamaat.net` domain is verified in the Resend team owned by the webmaster account; its DKIM and sending DNS records live in GoDaddy.
 
 ### Local setup
 
@@ -91,8 +93,6 @@ Create `functions/.env` with a development Resend API key (a key limited to "Sen
 
 ```dotenv
 RESEND_API_KEY=
-# Optional, temporary: if set, sends that fail on Resend are retried on SendGrid.
-SENDGRID_API_KEY=
 ```
 
 Never commit the Resend key or copy the production key into a local environment.
@@ -117,7 +117,9 @@ firebase login
 firebase deploy --only functions --project production
 ```
 
-Normal production function deployments are automated: pushes to `main` that change `functions/**` or `firebase.json` run the `Deploy Firebase Functions` GitHub Actions workflow.
+Normal production function deployments are automated: pushes to `main` that change `functions/**`, `firebase.json` or the workflow itself run the `Deploy Firebase Functions` GitHub Actions workflow, which tests and then deploys every function (`firebase deploy --only functions`). Export a new function from `functions/src/index.ts` and CI deploys it; delete one and CI stops with an error until it is removed from production by hand.
+
+The workflow needs these repository secrets: `FIREBASE_TOKEN` and `RESEND_API_KEY` (a production Resend key with sending access, limited to `sandiegojamaat.net`), plus the `CONTACT_ALLOWED_HOSTNAMES` and `CONTACT_RULES_READY` variables described in the [contact form rollout](docs/contact-form-rollout.md).
 
 ## Project structure
 

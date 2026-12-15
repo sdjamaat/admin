@@ -142,7 +142,7 @@ export const disableNewRegistration = functions.https.onCall(
 export const sendEmailAfterThaaliSubmission = functions.https.onCall(
   async (data: ThaaliSubmissionEmailData) => {
     const html = email.thaaliSubmissionHtml(data)
-    // One separate email per family member, as SendGrid's sendMultiple did.
+    // One separate email per family member, so addresses are not shared.
     const thaali_submission_emails = [...data.userEmails].map(to => ({
       to,
       replyTo: "Faiz-ul-Mawaid San Diego <faizulmawaidilburhaniyah.sd@gmail.com>",
