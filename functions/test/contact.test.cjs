@@ -356,6 +356,31 @@ test("emails reference the pinned, hosted logo", () => {
   assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/gh\/sdjamaat\/admin@[0-9a-f]{40}\/functions\/assets\/email-logo\.png"/)
 })
 
+test("thaali edit email lists changes and the full month", () => {
+  const html = email.thaaliEditHtml({
+    familyDisplayName: "Ali Family",
+    hijriMonthName: "Rajab al-Asab",
+    hijriYear: "1448",
+    userEmails: [],
+    editedBy: "<b>Murtaza</b>",
+    changes: [{ itemName: "Chicken Barra", itemDate: "Monday, December 28th 2026", previousChoice: "Full", newChoice: "No Thaali" }],
+    itemSelections: [
+      { itemName: "Chicken Barra", itemDate: "Monday, December 28th 2026", thaaliChoice: "No Thaali" },
+      { itemName: "Dal Gosht", itemDate: "Wednesday, December 23rd 2026", thaaliChoice: "Full" },
+    ],
+  })
+  assert.ok(html.includes("Thaali Selections Updated"))
+  assert.ok(html.includes("Full</span> &rarr; <strong>No Thaali</strong>"))
+  assert.ok(html.includes("Dal Gosht"))
+  assert.ok(html.includes("&lt;b&gt;Murtaza&lt;/b&gt;"))
+  assert.equal(email.thaaliEditSubject({ hijriMonthName: "Rajab al-Asab", hijriYear: "1448" }), "[SDJ Website] Rajab al-Asab 1448 Thaali Selections Updated")
+})
+
+test("thaali edit email requires a signed-in caller", async () => {
+  const { sendEmailAfterThaaliEdit } = require("../lib/index.js")
+  await assert.rejects(sendEmailAfterThaaliEdit.run({ userEmails: ["a@example.com"], changes: [], itemSelections: [] }, {}), /logged in/)
+})
+
 test("falls back to SendGrid when Resend fails, and only if configured", async () => {
   const sgMail = require("@sendgrid/mail")
   const sent = []
