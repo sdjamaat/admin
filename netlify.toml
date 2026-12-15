@@ -2,6 +2,12 @@
   command = "npm run build"
   publish = "dist"
 
+# Deploy previews (PRs) use the dev Firebase project (sdj-website), whose
+# config is stored in Netlify as the legacy GATSBY_FIREBASE_* variables.
+# The build fails rather than fall back to production.
+[context.deploy-preview]
+  command = "for k in API_KEY APP_ID AUTH_DOMAIN DATABASE_URL MEASUREMENT_ID MESSAGING_SENDER_ID PROJECT_ID STORAGE_BUCKET; do v=GATSBY_FIREBASE_$k; export VITE_FIREBASE_$k=\"${!v}\"; done; test \"$VITE_FIREBASE_PROJECT_ID\" = sdj-website && npm run build"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
