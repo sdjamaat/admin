@@ -139,7 +139,7 @@ Netlify deploys the `production` branch to the live admin site using `netlify.to
 ## Releases
 
 - `main` is the working branch. PRs target `main`. Every PR gets a comment with a dev-Firebase and a prod-Firebase preview link.
-- `main` is deployed as a preview at https://admin.preview.sandiegojamaat.net (also https://main--adminsdj.netlify.app), built against the **dev** Firebase project (`sdj-website`).
+- `main` is deployed as a preview at https://admin.dev.sandiegojamaat.net (also https://main--adminsdj.netlify.app), built against the **dev** Firebase project (`sdj-website`).
 - `production` is what's live. To go live, open a PR from `main` into `production` and merge it. `production` is protected: no direct pushes, no force-pushes, no deletion.
 - `scripts/netlify-build.sh` refuses to build if the Firebase project doesn't match the branch (dev for previews, `sdj-production` for `production`).
 - Firebase Functions deploy to `sdj-production` when `production` changes, not when `main` does. The dev project's functions are deployed by hand.
