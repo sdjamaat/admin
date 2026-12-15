@@ -3,7 +3,7 @@ import { initializeApp } from "firebase-admin/app"
 import { getAuth } from "firebase-admin/auth"
 import { getFirestore } from "firebase-admin/firestore"
 const admin = { initializeApp, auth: getAuth, firestore: getFirestore }
-import { ThaaliSubmissionEmailData } from "./types"
+import { ThaaliEditEmailData, ThaaliSubmissionEmailData } from "./types"
 import { myCustomError } from "./logger"
 import { handleContact, reserveContact, verifyTurnstile } from "./contact"
 import * as email from "./email"
@@ -168,5 +168,30 @@ export const sendEmailAfterThaaliSubmission = functions.https.onCall(
       }
     }
     return Promise.resolve()
+  }
+)
+
+export const sendEmailAfterThaaliEdit = functions.https.onCall(
+  async (data: ThaaliEditEmailData, context) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError("unauthenticated", "You must be logged in to send this email.")
+    }
+    const html = email.thaaliEditHtml(data)
+    // One separate email per family member, so addresses are not shared.
+    const messages = [...data.userEmails].map(to => ({
+      to,
+      replyTo: "Faiz-ul-Mawaid San Diego <faizulmawaidilburhaniyah.sd@gmail.com>",
+      subject: email.thaaliEditSubject(data),
+      html,
+    }))
+
+    for (let numTry = 1; numTry <= 3; numTry++) {
+      try {
+        await Promise.all(messages.map(email.sendEmail))
+        return
+      } catch (err) {
+        myCustomError("Failed to send thaali edit email, error is attached here:", err)
+      }
+    }
   }
 )
