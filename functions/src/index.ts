@@ -8,6 +8,14 @@ import { myCustomError } from "./logger"
 import { handleContact, reserveContact, verifyTurnstile } from "./contact"
 import * as email from "./email"
 import * as accounts from "./accounts"
+import {
+  RSVP_DOC,
+  RsvpLink,
+  canManageLinks,
+  handleRsvpRequest,
+  validateRsvpUrl,
+} from "./rsvp"
+import { DocumentData, FieldValue, Timestamp } from "firebase-admin/firestore"
 
 admin.initializeApp()
 
@@ -195,3 +203,107 @@ export const sendEmailAfterThaaliEdit = functions.https.onCall(
     }
   }
 )
+
+/*
+Public endpoint for the RSVP short link.
+sandiegojamaat.net/rsvp redirects here (see docs/rsvp-link.md), and this
+function sends the visitor to the URL that an admin set in the admin panel.
+*/
+export const rsvpRedirect = functions
+  .runWith({ maxInstances: 10 })
+  .https.onRequest(async (req, res) => {
+    try {
+      const result = await handleRsvpRequest(
+        req.method,
+        req.originalUrl || req.url,
+        async () => {
+          const snap = await admin
+            .firestore()
+            .collection(RSVP_DOC.collection)
+            .doc(RSVP_DOC.id)
+            .get()
+          return snap.data()?.url
+        },
+      )
+      // Set headers directly: res.redirect would encode the Location again.
+      res.status(result.status).set(result.headers)
+      if (result.body === undefined || req.method === "HEAD") {
+        res.end()
+      } else {
+        res.send(result.body)
+      }
+    } catch {
+      functions.logger.error("Could not read the RSVP link")
+      res
+        .status(503)
+        .set("Cache-Control", "no-store")
+        .send("Something went wrong. Please try again later.")
+    }
+  })
+
+const assertCanManageLinks = async (
+  context: functions.https.CallableContext,
+) => {
+  const uid = context.auth?.uid
+  if (!uid) {
+    throw new functions.https.HttpsError(
+      "unauthenticated",
+      "Please log in again.",
+    )
+  }
+  const adminSnap = await admin.firestore().collection("admins").doc(uid).get()
+  if (!canManageLinks(adminSnap.data())) {
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "You do not have permission to manage links.",
+    )
+  }
+  return adminSnap.data()
+}
+
+const toRsvpLink = (data: DocumentData | undefined) => {
+  const updatedAt = data?.updatedAt
+  const link: RsvpLink = {
+    url: typeof data?.url === "string" ? data.url : null,
+    updatedAt: updatedAt instanceof Timestamp ? updatedAt.toDate().toISOString() : null,
+    updatedBy: typeof data?.updatedBy === "string" ? data.updatedBy : null,
+  }
+  return link
+}
+
+/*
+Returns the current RSVP destination for the admin panel.
+*/
+export const getRsvpLink = functions.https.onCall(async (_data, context) => {
+  await assertCanManageLinks(context)
+  const snap = await admin
+    .firestore()
+    .collection(RSVP_DOC.collection)
+    .doc(RSVP_DOC.id)
+    .get()
+  return toRsvpLink(snap.data())
+})
+
+/*
+Sets (or clears, with url: null) the RSVP destination.
+*/
+export const setRsvpLink = functions.https.onCall(async (data, context) => {
+  const caller = await assertCanManageLinks(context)
+  const rawUrl = data?.url
+  const url =
+    rawUrl === null || rawUrl === "" ? null : validateRsvpUrl(rawUrl)
+  const ref = admin
+    .firestore()
+    .collection(RSVP_DOC.collection)
+    .doc(RSVP_DOC.id)
+  await ref.set({
+    url,
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: caller?.email || context.auth?.uid || null,
+  })
+  functions.logger.info("RSVP link updated", {
+    uid: context.auth?.uid,
+    cleared: url === null,
+  })
+  return toRsvpLink((await ref.get()).data())
+})

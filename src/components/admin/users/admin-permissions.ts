@@ -16,4 +16,9 @@ export const ADMIN_PERMISSIONS = [
     label: "Faiz-ul-Mawaid",
     description: "Menus, enrollments, submissions and labels",
   },
+  {
+    key: "manage_links",
+    label: "Manage Links (RSVP)",
+    description: "Choose where sandiegojamaat.net/rsvp sends people",
+  },
 ] as const
