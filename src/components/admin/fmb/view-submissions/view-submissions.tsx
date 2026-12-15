@@ -8,6 +8,8 @@ import {
   Button,
   Popconfirm,
   message,
+  Modal,
+  Input,
 } from "antd"
 import styled from "styled-components"
 import { db } from "../../../../lib/firebase"
@@ -17,6 +19,14 @@ import { shortMonthToLongMonth } from "../../../../functions/calendar"
 import { cloneDeep } from "lodash"
 import moment from "moment"
 import * as xlsx from "xlsx"
+import {
+  ALL_SHEET_COLUMNS,
+  ALL_SHEET_DATE_FORMATS,
+  buildAllSheetRows,
+  defaultChefFor,
+} from "../../../../utils/all-sheet-export"
+
+const CHEFS_STORAGE_KEY = "fmb-export-chefs"
 
 const { Option } = Select
 const { Panel } = Collapse
@@ -33,6 +43,8 @@ const ViewSubmissions = () => {
     []
   )
   const { getHijriDate } = useContext(DateContext)
+  const [chefModalOpen, setChefModalOpen] = useState(false)
+  const [chefs, setChefs] = useState<Record<string, string>>({})
 
   const getAllFamiliesEnrolledInFMB = async () => {
     try {
@@ -271,6 +283,49 @@ const ViewSubmissions = () => {
     )
   }
 
+  const openAllSheetExport = () => {
+    // Chefs aren't stored on menu items yet, so confirm them here; remembered per dish name
+    const saved = JSON.parse(localStorage.getItem(CHEFS_STORAGE_KEY) || "{}")
+    const itemChefs: Record<string, string> = {}
+    for (const item of menusWithSubmissions[currSelectedMenuIndex].items) {
+      if (item.nothaali) continue
+      itemChefs[item.name] = saved[item.name] ?? defaultChefFor(item.name)
+    }
+    setChefs(itemChefs)
+    setChefModalOpen(true)
+  }
+
+  const exportAllSheetFormat = () => {
+    const saved = JSON.parse(localStorage.getItem(CHEFS_STORAGE_KEY) || "{}")
+    localStorage.setItem(CHEFS_STORAGE_KEY, JSON.stringify({ ...saved, ...chefs }))
+
+    const menu = menusWithSubmissions[currSelectedMenuIndex]
+    const rows = buildAllSheetRows(menu.items, submissions, chefs)
+    const sheet = xlsx.utils.json_to_sheet(rows, {
+      header: [...ALL_SHEET_COLUMNS],
+      cellDates: true,
+    })
+    // match the spreadsheet's date formats so pasted rows look the same
+    ALL_SHEET_COLUMNS.forEach((col, c) => {
+      const format = ALL_SHEET_DATE_FORMATS[col]
+      if (!format) return
+      for (let r = 1; r <= rows.length; r++) {
+        const cell = sheet[xlsx.utils.encode_cell({ r, c })]
+        if (cell) cell.z = format
+      }
+    })
+    sheet["!cols"] = ALL_SHEET_COLUMNS.map(col => ({
+      wch: Math.min(50, Math.max(col.length, ...rows.map(row => String(row[col] ?? "").length))),
+    }))
+    const wb = xlsx.utils.book_new()
+    xlsx.utils.book_append_sheet(wb, sheet, "All")
+    xlsx.writeFile(
+      wb,
+      `${menu.longMonthName}_All_${moment().format("YYYY-MM-DD_HHmm")}.xlsx`
+    )
+    setChefModalOpen(false)
+  }
+
   const handleDeleteSubmission = async (submission: any, submissionIndex: any) => {
     const shortMonthName =
       menusWithSubmissions[currSelectedMenuIndex].shortMonthName
@@ -449,11 +504,46 @@ const ViewSubmissions = () => {
                 })}
 
                 <Button
+                  type="primary"
                   style={{ width: "100%", marginTop: ".3rem" }}
+                  onClick={openAllSheetExport}
+                >
+                  Export in "All" Sheet Format
+                </Button>
+                <Button
+                  style={{ width: "100%", marginTop: ".5rem" }}
                   onClick={exportDataToExcel}
                 >
-                  Export Submission Data
+                  Export Submission Data (Legacy)
                 </Button>
+
+                <Modal
+                  title='Export in "All" Sheet Format'
+                  open={chefModalOpen}
+                  onCancel={() => setChefModalOpen(false)}
+                  onOk={exportAllSheetFormat}
+                  okText="Download"
+                >
+                  <p style={{ color: "gray" }}>
+                    Confirm the chef for each dish. These are remembered for
+                    next time.
+                  </p>
+                  {Object.keys(chefs).map(name => (
+                    <div
+                      key={name}
+                      style={{ display: "flex", gap: ".5rem", marginBottom: ".4rem", alignItems: "center" }}
+                    >
+                      <div style={{ flex: 1 }}>{name}</div>
+                      <Input
+                        style={{ width: "45%" }}
+                        value={chefs[name]}
+                        onChange={e =>
+                          setChefs({ ...chefs, [name]: e.target.value })
+                        }
+                      />
+                    </div>
+                  ))}
+                </Modal>
               </>
             )}
           </>

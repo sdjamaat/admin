@@ -2,6 +2,19 @@
   command = "npm run build"
   publish = "dist"
 
+# Releases: the `production` branch is Netlify's production branch and
+# builds against sdj-production. `main` (branch deploy) and PRs (deploy
+# previews) build against the dev project sdj-website. The script refuses to
+# build if the Firebase project doesn't match.
+[context.production]
+  command = "bash scripts/netlify-build.sh prod"
+
+[context.branch-deploy]
+  command = "bash scripts/netlify-build.sh dev"
+
+[context.deploy-preview]
+  command = "bash scripts/netlify-build.sh dev"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

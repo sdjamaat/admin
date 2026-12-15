@@ -195,20 +195,58 @@ interface ThaaliSubmission {
 export const thaaliSubmissionSubject = (d: ThaaliSubmission) =>
   `[SDJ Website] ${d.hijriMonthName} ${d.hijriYear} Thaali Selections Received!`
 
+const selectionList = (items: ThaaliSelection[]) =>
+  (items || [])
+    .map(
+      i => `<div style="padding:5px;border-left:1px solid gray;margin-bottom:8px"><div style="padding-left:10px">
+<div style="padding-bottom:5px">${escape(i.itemName)}</div>
+<div style="padding-bottom:5px;color:gray">${escape(i.itemDate)}</div>
+<div style="padding-bottom:5px;color:gray">Size: ${escape(i.thaaliChoice)}</div>
+</div></div>`,
+    )
+    .join("")
+
 export const thaaliSubmissionHtml = (d: ThaaliSubmission) =>
   layout(
     `${h3("Thaali Submission Confirmation")}${h3(`${escape(d.hijriMonthName)} ${escape(d.hijriYear)}`)}`,
     `Salaams,<br><br>
 This email confirms that you have successfully submitted thaali preferences for ${escape(d.familyDisplayName)}.<br><br>
 A copy of your family's thaali choices is recorded below:<br><br>
-${(d.itemSelections || [])
+${selectionList(d.itemSelections)}`,
+    "Faiz-ul-Mawaid il-Burhaniyah San Diego",
+  )
+
+interface ThaaliChange {
+  itemName: string
+  itemDate: string
+  previousChoice: string
+  newChoice: string
+}
+
+interface ThaaliEdit extends ThaaliSubmission {
+  editedBy: string
+  changes: ThaaliChange[]
+}
+
+export const thaaliEditSubject = (d: ThaaliEdit) =>
+  `[SDJ Website] ${d.hijriMonthName} ${d.hijriYear} Thaali Selections Updated`
+
+export const thaaliEditHtml = (d: ThaaliEdit) =>
+  layout(
+    `${h3("Thaali Selections Updated")}${h3(`${escape(d.hijriMonthName)} ${escape(d.hijriYear)}`)}`,
+    `Salaams,<br><br>
+This email confirms that ${escape(d.editedBy)} updated the thaali selections for ${escape(d.familyDisplayName)}.<br><br>
+<strong>What changed:</strong><br><br>
+${(d.changes || [])
   .map(
-    i => `<div style="padding:5px;border-left:1px solid gray;margin-bottom:8px"><div style="padding-left:10px">
-<div style="padding-bottom:5px">${escape(i.itemName)}</div>
-<div style="padding-bottom:5px;color:gray">${escape(i.itemDate)}</div>
-<div style="padding-bottom:5px;color:gray">Size: ${escape(i.thaaliChoice)}</div>
+    c => `<div style="padding:5px;border-left:3px solid #faad14;background:#fffbe6;margin-bottom:8px"><div style="padding-left:10px">
+<div style="padding-bottom:5px">${escape(c.itemName)}</div>
+<div style="padding-bottom:5px;color:gray">${escape(c.itemDate)}</div>
+<div style="padding-bottom:5px">Size: <span style="color:gray;text-decoration:line-through">${escape(c.previousChoice)}</span> &rarr; <strong>${escape(c.newChoice)}</strong></div>
 </div></div>`,
   )
-  .join("")}`,
+  .join("")}<br>
+Your family's full thaali selections for the month are now:<br><br>
+${selectionList(d.itemSelections)}`,
     "Faiz-ul-Mawaid il-Burhaniyah San Diego",
   )

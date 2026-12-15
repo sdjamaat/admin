@@ -2,7 +2,7 @@ name: Deploy Firebase Functions
 
 on:
   push:
-    branches: [main]
+    branches: [production]
     paths:
       - "functions/**"
       - "firebase.json"

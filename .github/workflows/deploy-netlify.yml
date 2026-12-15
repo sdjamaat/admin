@@ -2,7 +2,7 @@ name: Track Netlify Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [production]
 
 jobs:
   track-deploy:
