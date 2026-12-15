@@ -8,6 +8,7 @@ import { myCustomError } from "./logger"
 import { handleContact, reserveContact, verifyTurnstile } from "./contact"
 import * as email from "./email"
 import * as accounts from "./accounts"
+import * as thaali from "./thaali"
 
 admin.initializeApp()
 
@@ -120,30 +121,37 @@ export const setAdminAccess = functions.https.onCall((data, context) =>
 )
 
 /*
-Deactivates new accounts by default after registration
+Deactivates new accounts by default after registration.
+Only the signed-in caller's own account is disabled; data is ignored.
 */
 export const disableNewRegistration = functions.https.onCall(
-  async (data: any) => {
-    const callerUID = data.caller.uid
-    await admin
-      .auth()
-      .updateUser(callerUID, {
-        disabled: true,
-      })
-      .then((userRecord) => {
-        console.log("Successfully updated user", userRecord.toJSON())
-      })
-      .catch((error) => {
-        console.log("Error updating user:", error)
-      })
+  async (_data, context) => {
+    if (!context.auth?.uid) {
+      throw new functions.https.HttpsError("unauthenticated", "Please log in again.")
+    }
+    try {
+      await thaali.disableOwnAccount(admin.auth(), context.auth.uid)
+      functions.logger.info("Disabled new registration", { uid: context.auth.uid })
+    } catch (error) {
+      functions.logger.error("Error disabling new registration", { uid: context.auth.uid, error })
+    }
   }
 )
 
+/*
+Sends the thaali confirmation. Requires a signed-in member; sends are capped
+per call and per day (see thaali.ts).
+*/
 export const sendEmailAfterThaaliSubmission = functions.https.onCall(
-  async (data: ThaaliSubmissionEmailData) => {
+  async (data: ThaaliSubmissionEmailData, context) => {
+    const recipients = await thaali.thaaliRecipients(
+      admin.firestore(),
+      context.auth,
+      data?.userEmails,
+    )
     const html = email.thaaliSubmissionHtml(data)
     // One separate email per family member, as SendGrid's sendMultiple did.
-    const thaali_submission_emails = [...data.userEmails].map(to => ({
+    const thaali_submission_emails = recipients.map(to => ({
       to,
       replyTo: "Faiz-ul-Mawaid San Diego <faizulmawaidilburhaniyah.sd@gmail.com>",
       subject: email.thaaliSubmissionSubject(data),
