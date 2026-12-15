@@ -64,7 +64,7 @@ Admins with **Manage Admin Accounts** see this page automatically. To give acces
 
 ## One-time setup
 
-1. **Deploy the functions.** Merging this change to `main` runs the `Deploy Firebase Functions` workflow, which deploys `rsvpRedirect`, `getRsvpLink` and `setRsvpLink` to `sdj-production`. Then confirm that the function is public:
+1. **Deploy the functions.** After this change is merged to `main`, release it to the `production` branch. That runs the `Deploy Firebase Functions` workflow, which deploys `rsvpRedirect`, `getRsvpLink` and `setRsvpLink` to `sdj-production`. Then confirm that the function is public:
 
    ```shell
    curl -sI https://us-central1-sdj-production.cloudfunctions.net/rsvpRedirect
