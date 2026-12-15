@@ -1,0 +1,69 @@
+name: Preview links
+
+# Netlify's own deploy preview (deploy-preview-N--adminsdj) is the dev-Firebase
+# preview. This job adds a second draft deploy of the same PR built with the
+# Netlify *production* context env vars (real Firebase data), then keeps one
+# PR comment with both links up to date. Never deploys to production.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-links-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview-links:
+    # Secrets are not available to PRs from forks.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_ID: "0f75e710-16ce-4ef5-a7b1-a449b640594a"
+      SITE_NAME: "adminsdj"
+      PR: ${{ github.event.pull_request.number }}
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+
+      - name: Build with production Firebase and deploy a draft
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        # No --prod: this is a draft deploy reachable only at its alias URL.
+        run: >-
+          npx --yes netlify-cli@27 deploy
+          --site "$SITE_ID"
+          --context production
+          --alias "pr-$PR-prod"
+          --message "PR #$PR on production Firebase"
+
+      - name: Check the build uses the production Firebase project
+        run: grep -q 'projectId:"sdj-production"' dist/assets/*.js
+
+      - name: Post or update the preview links comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- preview-links -->'
+          body="$marker
+          **Preview links**
+          - Dev Firebase: https://deploy-preview-$PR--$SITE_NAME.netlify.app
+          - Prod Firebase (real data): https://pr-$PR-prod--$SITE_NAME.netlify.app"
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
