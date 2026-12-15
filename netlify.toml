@@ -15,6 +15,15 @@
 [context.deploy-preview]
   command = "bash scripts/netlify-build.sh dev"
 
+# admin.dev.sandiegojamaat.net shows the `main` branch deploy (dev Firebase). The host is an
+# alias of this (production) site; Netlify can't put a custom domain on a
+# branch deploy on our plan, so requests for it are proxied to main--adminsdj.
+[[redirects]]
+  from = "https://admin.dev.sandiegojamaat.net/*"
+  to = "https://main--adminsdj.netlify.app/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
