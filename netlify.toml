@@ -2,11 +2,18 @@
   command = "npm run build"
   publish = "dist"
 
-# Deploy previews (PRs) use the dev Firebase project (sdj-website), whose
-# config is stored in Netlify as the legacy GATSBY_FIREBASE_* variables.
-# The build fails rather than fall back to production.
+# Releases: the `production` branch is Netlify's production branch and
+# builds against sdj-production. `main` (branch deploy) and PRs (deploy
+# previews) build against the dev project sdj-website. The script refuses to
+# build if the Firebase project doesn't match.
+[context.production]
+  command = "bash scripts/netlify-build.sh prod"
+
+[context.branch-deploy]
+  command = "bash scripts/netlify-build.sh dev"
+
 [context.deploy-preview]
-  command = "for k in API_KEY APP_ID AUTH_DOMAIN DATABASE_URL MEASUREMENT_ID MESSAGING_SENDER_ID PROJECT_ID STORAGE_BUCKET; do v=GATSBY_FIREBASE_$k; export VITE_FIREBASE_$k=\"${!v}\"; done; test \"$VITE_FIREBASE_PROJECT_ID\" = sdj-website && npm run build"
+  command = "bash scripts/netlify-build.sh dev"
 
 [[redirects]]
   from = "/*"
